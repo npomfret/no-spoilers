@@ -52,11 +52,18 @@ This guide maps the current control plane and the places that define repo standa
 
 ## Current repo state
 
-- The application architecture is still forming.
 - `NoSpoilersCore` is the shared Swift package for domain logic and tests.
 - `NoSpoilersApp`, `NoSpoilersWidgetExtension`, and `NoSpoilersMac` are the Xcode project targets.
 - The shared `NoSpoilers` scheme currently builds the macOS app; the iOS wrapper uses the `NoSpoilersApp` scheme when present in shared schemes.
 - The control plane above is the authoritative source for implementation standards.
+
+## Schedule data flow
+
+`ScheduleFetcher` reads `calendarOutputYear` from the schedule feed's `config.json`, then fetches that year's JSON; it does not infer the season from the clock or bundle a season. The feed is `https://raw.githubusercontent.com/sportstimes/f1/main/_db/f1/`. `RaceWeekend` contains round, name, location and session times; derived `Session` values supply the views. Neither model contains results.
+
+`ScheduleStore` publishes fetched weekends and writes them to the App Group cache. The widget reads the shared container and `TimelinePlanner` calculates entry and reload dates from session boundaries. macOS fetches independently using the same store into its own container. A failed refresh retains the published data or loads the last successful cache; a first launch without a network shows an empty state.
+
+A session becomes watchable after its scheduled end, calculated from its start and kind's default duration. During the following grace window, `SessionEndConfirmer` asks OpenF1 whether it has actually finished and stores the confirmed end in the App Group. This avoids calling a delayed session safe while it is still running.
 
 ## Update rule
 
