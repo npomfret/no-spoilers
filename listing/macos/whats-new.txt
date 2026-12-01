@@ -1,2 +1,3 @@
-• See the local date and time alongside the countdown in the schedule
-• Compact layouts switch between the countdown and local time with animated departure-board transitions. Wider layouts show both, with full session names where space allows
+• Browse past and future race weekends from the menu bar, with a Current button to return to the weekend that matters
+• Finish confirmation keeps checking older sessions, so a delayed confirmation no longer leaves them unconfirmed once the weekend has passed
+• Clearer separation between countdowns and local dates

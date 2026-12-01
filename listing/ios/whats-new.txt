@@ -1,2 +1,3 @@
-• See the local date and time alongside the countdown in the app. Compact layouts switch between them with animated departure-board transitions
-• Widgets now show a countdown and local date together, with clearer timing, full session names where space allows, and an improved iPad layout
+• More reliable finish confirmation, including checks during background refresh when iOS allows, so sessions can be marked safe to watch even when you have not opened the app
+• Weekend page dots now sit below the session list, keeping the last session clear
+• Clearer separation between countdowns and local dates in the app and widgets
