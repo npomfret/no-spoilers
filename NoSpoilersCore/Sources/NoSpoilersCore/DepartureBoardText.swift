@@ -20,8 +20,11 @@ public struct NoSpoilersDepartureBoardText: View {
                 accessibleContent
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Theme.Space.md) {
+                    HStack(spacing: Theme.Space.sm) {
                         primary
+                        // Visual only: VoiceOver reads the two values as separate lines anyway.
+                        Text(verbatim: Strings.Schedule.timingSeparator)
+                            .accessibilityHidden(true)
                         alternate
                     }
                     .fixedSize(horizontal: true, vertical: false)

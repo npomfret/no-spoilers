@@ -145,7 +145,12 @@ struct ContentView: View {
                         .tag(index)
                     }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                // The pager's own dots are off: they float over the page and the session list
+                // scrolled under them. `PageIndicator` gives the dots a row of their own.
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                if sortedWeekends.count > 1 {
+                    PageIndicator(pageCount: sortedWeekends.count, currentPage: $selectedWeekendIndex)
+                }
             }
         }
         .padding(.top, isDecemberNight ? Theme.December.topInset(.iosApp) : 0)

@@ -55,6 +55,26 @@ final class SessionDateTimeFormatTests: XCTestCase {
         XCTAssertTrue(output.contains("20:00"), "expected London time in: \(output)")
     }
 
+    func testFullPresentationUsesAnOrdinalDay() {
+        let output = Strings.Schedule.sessionDateTime(
+            Self.makeUTCDate(year: 2026, month: 12, day: 4, hour: 9, minute: 30),
+            locale: Locale(identifier: "en_GB"),
+            timeZone: TimeZone(identifier: "UTC")!,
+            style: .full
+        )
+        XCTAssertTrue(output.hasPrefix("4th December"), "expected ordinal day before the month in: \(output)")
+        XCTAssertTrue(output.contains("09:30"), "expected the clock time in: \(output)")
+    }
+
+    func testOrdinalDayIsEnglishOnly() {
+        let start = Self.makeUTCDate(year: 2026, month: 12, day: 4, hour: 9, minute: 30)
+        let utc = TimeZone(identifier: "UTC")!
+        let german = Strings.Schedule.sessionDateTime(start, locale: Locale(identifier: "de_DE"), timeZone: utc, style: .full)
+        let french = Strings.Schedule.sessionDateTime(start, locale: Locale(identifier: "fr_FR"), timeZone: utc, style: .full)
+        XCTAssertTrue(german.hasPrefix("4. Dezember"), "expected the locale's own date in: \(german)")
+        XCTAssertTrue(french.hasPrefix("4 décembre"), "expected the locale's own date in: \(french)")
+    }
+
     func testFullPresentationHonoursTwelveHourLocales() {
         let output = Strings.Schedule.sessionDateTime(
             date,

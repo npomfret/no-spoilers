@@ -310,8 +310,11 @@ down is about 4.1(a) rather than about letterforms.
 
 `Theme.Motion` — `hover` 0.12s and `press` 0.08s.
 
-The Mac and iPhone schedules show countdown and local date/time together when
-both fit the detail's proposed width. Compact details use
+The Mac and iPhone schedules show countdown and local date/time together,
+separated by a middle dot, when both fit the detail's proposed width; the date
+names the day as an ordinal ("4th December at 09:30"). The iPhone weekend
+pager's page dots sit in their own row below the pager, never over a page's
+scrolling content. Compact details use
 `departureBoardFlip` (0.4s ease-in-out) and
 `departureBoardCycle` (5s holds, 0.5s between rows). `NoSpoilersDepartureBoardText`
 turns its two text faces around their horizontal centre without changing their

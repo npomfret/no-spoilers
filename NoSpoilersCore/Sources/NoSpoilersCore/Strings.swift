@@ -89,6 +89,11 @@ public enum Strings {
         /// The round badge, e.g. `R7`. Was in all three targets.
         public static func roundLabel(_ round: Int) -> String { "R\(round)" }
 
+        /// Between a session's countdown and its date when they are two views on one line
+        /// (`NoSpoilersDepartureBoardText`). Where the join is one translatable phrase — the
+        /// widget's timing, the menu bar — the dot stays inside that phrase for the translator.
+        public static let timingSeparator = "·"
+
         /// A session happening now. Was in all three targets.
         public static let inProgress: LocalizedStringKey = "Scheduled now"
         public static let finishUnconfirmed: LocalizedStringKey = "Finish not confirmed"
@@ -147,7 +152,10 @@ public enum Strings {
             }
             format.locale = locale
             format.timeZone = timeZone
-            if style == .widget || style == .widgetWithTime {
+            // Every style but `.compact` names the day as an ordinal: "4th December", "Sat 15th".
+            // English only: elsewhere the ordinal is not how a date is written ("4e décembre",
+            // "4.. Dezember"), and the locale's own date is already right.
+            if style != .compact && locale.language.languageCode == .english {
                 var calendar = format.calendar
                 calendar.timeZone = timeZone
                 let day = calendar.component(.day, from: date)
