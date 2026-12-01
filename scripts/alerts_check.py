@@ -65,6 +65,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from collect_logs import SUBSYSTEM, event_fields  # noqa: E402
 from screenshots import (  # noqa: E402
     APP_BUNDLE_ID,
     boot,
@@ -85,7 +86,7 @@ STRINGS = REPO / "NoSpoilersCore/Sources/NoSpoilersCore/Strings.swift"
 # stock ones. See AGENTS.md.
 DEFAULT_DEVICE = "NoSpoilers-iPhone"
 
-LOG_PREDICATE = 'subsystem == "pomocorp.NoSpoilers" AND category == "alerts"'
+LOG_PREDICATE = f'subsystem == "{SUBSYSTEM}" AND category == "alerts"'
 
 # What a sample alert is about, for --push. Arbitrary and clearly not real: this
 # renders copy, and a plausible-looking weekend in a screenshot is the kind of
@@ -194,15 +195,9 @@ def observe(udid: str, seconds: int) -> list[dict]:
         process.terminate()
     output, _ = process.communicate()
 
-    for line in (output or "").splitlines():
-        try:
-            entry = json.loads(line)
-            lines.append(json.loads(entry["eventMessage"]))
-        except (json.JSONDecodeError, KeyError, TypeError):
-            # log stream emits a non-JSON banner line of its own before the
-            # first record. Anything else unparseable is worth seeing raw.
-            continue
-    return lines
+    # log stream emits a non-JSON banner line of its own before the first record,
+    # which `event_fields` skips.
+    return [fields for fields in map(event_fields, (output or "").splitlines()) if fields is not None]
 
 
 def report(entries: list[dict]) -> int:

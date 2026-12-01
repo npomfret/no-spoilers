@@ -30,6 +30,9 @@ Verification entry points:
 - iPhone: `scripts/verify-ios-build.sh`
 - Widget: `scripts/verify-widget-build.sh`
 
+Audit logs from a Mac, simulator, iPhone or archive: `scripts/collect_logs.py`, documented in
+`docs/guides/troubleshooting.md`.
+
 <!-- agent-standards:begin -->
 ## Operating contract
 

@@ -147,6 +147,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from collect_logs import SUBSYSTEM, event_fields  # noqa: E402
 from screenshots import check_size  # noqa: E402
 
 # The installed app. A menu bar app has no window to attach to, so there is no
@@ -178,7 +179,10 @@ FEED_HOST = "raw.githubusercontent.com"
 # out. `ScheduleStore.performRefresh` writes `refresh complete` when the fetch
 # won and `refresh failed` when it did not, so the picture's provenance is a
 # fact the app states rather than something to infer from a file.
-LOG_PREDICATE = 'subsystem == "pomocorp.NoSpoilers" AND category == "store"'
+LOG_PREDICATE = f'subsystem == "{SUBSYSTEM}" AND category == "store"'
+# Every line `ScheduleStore.performRefresh` ends a refresh with.
+REFRESH_OUTCOMES = ("refresh complete", "refresh cancelled", "refresh failed, serving cache",
+                    "refresh failed, keeping published state", "refresh failed, cache unreadable")
 
 # The backing store is 2x on every Mac this runs on; `capture` says the same.
 SCALE = 2
@@ -543,8 +547,9 @@ def start_log() -> subprocess.Popen:
     return process
 
 
-def refresh_outcome(process: subprocess.Popen) -> str | None:
-    """What the app says it settled on: `refresh complete`, `refresh failed`, or nothing.
+def refresh_outcome(process: subprocess.Popen) -> dict | None:
+    """The line the app ended its refresh with (`refresh complete`, a `refresh failed, …`,
+    `refresh cancelled`), with its fields, or None if it said nothing.
 
     **This replaced reading the cache file back, which was wrong on both of the
     first two runs.** It reported the fixture intact for a picture of the live
@@ -557,15 +562,25 @@ def refresh_outcome(process: subprocess.Popen) -> str | None:
     output, _ = process.communicate()
     outcome = None
     for line in (output or "").splitlines():
-        try:
-            entry = json.loads(json.loads(line)["eventMessage"])
-        except (json.JSONDecodeError, KeyError, TypeError):
+        entry = event_fields(line)
+        if entry is None:
             continue
-        message = entry.get("msg")
-        if message in ("refresh complete", "refresh failed, serving cache",
-                       "refresh failed, keeping published state"):
-            outcome = message
+        if entry.get("msg") in REFRESH_OUTCOMES:
+            outcome = entry
     return outcome
+
+
+def shows_fixture(outcome: dict) -> bool:
+    """Whether a refresh outcome leaves the seeded fixture on screen.
+
+    Only a failed fetch that kept or reloaded cached weekends does. A completed fetch drew
+    today's calendar; an unreadable cache, a cancelled refresh, or a failure with nothing
+    published drew no schedule at all.
+    """
+    message = outcome.get("msg")
+    if message == "refresh failed, serving cache":
+        return True
+    return message == "refresh failed, keeping published state" and outcome.get("weekends", 0) > 0
 
 
 def main() -> int:
@@ -670,13 +685,18 @@ def main() -> int:
             "\n! The app said nothing on its store channel, so what it drew is unknown.\n"
             "  Check the picture against the fixture by eye before using it."
         )
-    elif outcome == "refresh complete":
+    elif outcome.get("msg") == "refresh complete":
         print(
             "\n! The app fetched successfully, so this is a picture of today's calendar and\n"
             "  not of the fixture. It will not reproduce. Turn the network off and run again."
         )
+    elif shows_fixture(outcome):
+        print(f"\nThe app reports `{outcome['msg']}`, so this is the fixture and it reproduces.")
     else:
-        print(f"\nThe app reports `{outcome}`, so this is the fixture and it reproduces.")
+        print(
+            f"\n! The app reports `{outcome['msg']}` with {outcome.get('weekends', 0)} weekends, so it drew\n"
+            "  no fixture. Do not use this picture; check the cache seeding and run again."
+        )
 
     behind = ("the ground behind the popover is painted, so look at its edges" if arguments.mask
               else "the desktop behind the popover is in the shot")

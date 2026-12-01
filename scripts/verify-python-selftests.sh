@@ -31,7 +31,7 @@ rm -rf "$logs"
 mkdir -p "$logs"
 
 status=0
-for script in appstore_status testflight_distribute tag_approved appstore_listing appstore_screenshots submit_build; do
+for script in appstore_status testflight_distribute tag_approved appstore_listing appstore_screenshots submit_build collect_logs; do
   if ! python3 -u "scripts/${script}.py" --selftest 2>&1 | tee "$logs/${script}.log"; then
     status=1
   fi

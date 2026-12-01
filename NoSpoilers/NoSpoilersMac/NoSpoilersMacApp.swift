@@ -92,6 +92,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         return false
     }
 
+    /// The other end of `launched`: a trace with no `terminating` before a gap says the app was
+    /// killed or crashed rather than quit.
+    func applicationWillTerminate(_ notification: Notification) {
+        AppLog.lifecycle.notice("terminating")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Create NSStatusItem with variable width
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -130,15 +136,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         popover.behavior = .applicationDefined
         popover.delegate = self
 
-        // Initial data load
-        Task {
-            await store.refresh()
-        }
+        // No initial refresh here: constructing `ScheduleStore` already started one.
+
+        // Sleep and wake frame everything else in a trace: a Mac asleep through a race weekend
+        // confirms nothing until it wakes, and the hourly refresh below fires late, once.
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.publisher(for: NSWorkspace.willSleepNotification)
+            .sink { _ in AppLog.lifecycle.notice("system sleeping") }
+            .store(in: &cancellables)
+        workspace.publisher(for: NSWorkspace.didWakeNotification)
+            .sink { _ in AppLog.lifecycle.notice("system woke") }
+            .store(in: &cancellables)
 
         // Periodic refresh every hour
         Timer.publish(every: 3600, on: .main, in: .common)
             .autoconnect()
-            .sink { [weak self] _ in Task { await self?.store.refresh() } }
+            .sink { [weak self] _ in Task { await self?.store.refresh(.timer) } }
             .store(in: &cancellables)
 
         // ── Alerts ───────────────────────────────────────────────────────────
@@ -199,15 +212,17 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         } else {
             popover.contentViewController = makePopoverContentController()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            AppLog.lifecycle.notice("popover shown")
             startDismissMonitoring()
             // Refresh data when popover opens
             Task {
-                await store.refresh()
+                await store.refresh(.popover)
             }
         }
     }
 
     func popoverDidClose(_ notification: Notification) {
+        AppLog.lifecycle.notice("popover closed")
         stopDismissMonitoring()
         // The next opening already constructs a fresh root. Releasing this one also releases
         // its animation timeline while the popover is hidden.

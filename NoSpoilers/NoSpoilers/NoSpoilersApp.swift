@@ -15,8 +15,11 @@ struct NoSpoilersApp: App {
     private let finishChecks: BackgroundFinishCheck
     /// Owned here rather than by `ContentView` so it survives the view being rebuilt, and so
     /// nothing about notifications is reachable from the widget extension, which cannot schedule
-    /// them and must not try.
-    @StateObject private var alerts = SessionAlertScheduler()
+    /// them and must not try. Constructed in `init`, not as a `@StateObject`: it is the
+    /// notification centre's delegate, and iOS delivers the tap that cold-launches the app only
+    /// to a delegate set before launch finishes — a `@StateObject` is built when the scene first
+    /// evaluates its body, which can be later.
+    private let alerts: SessionAlertScheduler
     /// Owned here for the same reason, and used from the same three foreground moments. A Live
     /// Activity can only be started while the app is in the foreground, so there is nowhere else
     /// it could live.
@@ -30,6 +33,7 @@ struct NoSpoilersApp: App {
         AppLog.launched(process: "ios")
         let store = ScheduleStore(appGroupID: NoSpoilersConfig.appGroupID)
         self.store = store
+        alerts = SessionAlertScheduler()
         finishChecks = BackgroundFinishCheck(store: store, scheduler: .shared)
         // WidgetKit keeps showing the previous build's archived timeline after an update until
         // something asks for a reload, and `ScheduleStore` only asks when the schedule changes.
@@ -52,10 +56,23 @@ struct NoSpoilersApp: App {
         // Leaving the foreground is the last moment the app can ask to be woken, and the moment
         // its own confirmation stops running.
         .onChange(of: scenePhase) { _, phase in
+            AppLog.lifecycle.notice("scene phase", ["phase": phase.logName])
             if phase == .background { finishChecks.schedule() }
         }
         .backgroundTask(.appRefresh(BackgroundFinishCheck.identifier)) {
             await finishChecks.run()
+        }
+    }
+}
+
+private extension ScenePhase {
+    /// SwiftUI's own case names, for the `lifecycle` channel.
+    var logName: String {
+        switch self {
+        case .active: return "active"
+        case .inactive: return "inactive"
+        case .background: return "background"
+        @unknown default: return "unknown"
         }
     }
 }

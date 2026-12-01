@@ -64,6 +64,7 @@ public struct LaunchProblemBanner: View {
             .sheet(isPresented: $showDetail) {
                 LaunchProblemDetail(diagnostics: diagnostics, onDone: { showDetail = false })
             }
+            .onChange(of: showDetail) { _, shown in AppLog.sheet("launch problem", shown: shown) }
         }
     }
 }

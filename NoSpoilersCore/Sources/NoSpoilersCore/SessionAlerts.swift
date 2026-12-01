@@ -125,7 +125,20 @@ public final class SessionAlertScheduler: NSObject, ObservableObject, UNUserNoti
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        AppLog.alerts.notice("presented in foreground", ["id": notification.request.identifier,
+                                                         "at": notification.date])
+        return [.banner, .sound]
+    }
+
+    /// Implemented only to record it: a person opening the app from an alert is otherwise
+    /// indistinguishable from opening it from the Home Screen. The system's default handling is
+    /// unchanged.
+    public nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        AppLog.alerts.notice("alert opened", ["id": response.notification.request.identifier,
+                                              "action": response.actionIdentifier])
     }
 
     public func refreshAuthorization() async {

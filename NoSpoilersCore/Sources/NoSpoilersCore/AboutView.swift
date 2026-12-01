@@ -117,6 +117,11 @@ public struct AboutView<Extra: View>: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .underline()
             }
+            // "Chosen": the system opens it, and does not say whether it could.
+            .environment(\.openURL, OpenURLAction { url in
+                AppLog.ui.notice("link chosen", ["url": url.absoluteString])
+                return .systemAction
+            })
         }
     }
 }

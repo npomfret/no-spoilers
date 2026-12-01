@@ -102,6 +102,21 @@ public enum AppLog {
     /// the only evidence there will ever be.
     public static let activity = LogChannel(subsystem: subsystem, category: "activity")
 
+    /// The process coming and going: the iOS scene's phase, the macOS popover shown and closed.
+    ///
+    /// The frame every other line sits in. A trace that says a refresh ran or a finish was
+    /// confirmed is read differently depending on whether anyone was looking at the app, and
+    /// "the app was never opened" was the answer to the Qatar 2026 report that took longest to
+    /// establish because nothing said so.
+    public static let lifecycle = LogChannel(subsystem: subsystem, category: "lifecycle")
+
+    /// What the person did: weekends paged to, sheets opened and closed, settings changed, links
+    /// followed, cards dismissed. One fixed label per kind of action, with fields naming which.
+    ///
+    /// A setting logs its key and new value and nothing else; nothing typed or personal exists
+    /// in this app to log.
+    public static let ui = LogChannel(subsystem: subsystem, category: "ui")
+
     /// iOS background app refresh: when the system woke the app, what it did, and when it asked
     /// to be woken next.
     ///
@@ -117,6 +132,17 @@ public enum AppLog {
     /// no screen to leave a mark on. If the answer is wrong, or the schedule read comes back
     /// empty, this line is the only place it will ever be visible.
     public static let intents = LogChannel(subsystem: subsystem, category: "intents")
+
+    /// A sheet opened or closed — on macOS, a popover screen other than the weekend — under one
+    /// pair of labels on both platforms, so "was settings opened" is one query. `sheet` is the
+    /// screen's name: `about`, `help`, `settings`, `launch problem`.
+    public static func sheet(_ sheet: String, shown: Bool) {
+        if shown {
+            ui.notice("sheet opened", ["sheet": sheet])
+        } else {
+            ui.notice("sheet closed", ["sheet": sheet])
+        }
+    }
 
     /// One line, at the top of a process, naming the build that wrote everything after it.
     ///

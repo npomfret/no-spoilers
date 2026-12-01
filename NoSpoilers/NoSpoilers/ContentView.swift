@@ -60,7 +60,7 @@ struct ContentView: View {
                 // matters. Only shown when you have actually navigated away from it.
                 if let currentIndex = currentWeekendIndex, currentIndex != selectedWeekendIndex {
                     NoSpoilersCurrentWeekendButton(decemberNight: isDecemberNight) {
-                        selectedWeekendIndex = currentIndex
+                        showWeekend(at: currentIndex, via: "current weekend")
                     }
                 }
                 // Settings beside About rather than inside it, as the macOS popover has them.
@@ -106,12 +106,12 @@ struct ContentView: View {
                 ScrollView {
                     skeletonView.padding(Theme.Space.xxl)
                 }
-                .refreshable { await refresh() }
+                .refreshable { await store.refresh(.pull) }
             } else if sortedWeekends.isEmpty {
                 ScrollView {
                     unavailableView.padding(Theme.Space.xxl)
                 }
-                .refreshable { await refresh() }
+                .refreshable { await store.refresh(.pull) }
             } else {
                 // No `.refreshable` on these pages, deliberately. Pull-to-refresh installs a
                 // gesture on the inner ScrollView that competes with the page view's horizontal
@@ -122,7 +122,7 @@ struct ContentView: View {
                 //
                 // No `.animation(_:value:)` either. Paging runs its own interactive transition;
                 // adding a second implicit animation over the whole subtree fights it.
-                TabView(selection: $selectedWeekendIndex) {
+                TabView(selection: userSelection(via: "swipe")) {
                     ForEach(sortedWeekends.indices, id: \.self) { index in
                         ScrollView {
                             weekendView(
@@ -138,7 +138,7 @@ struct ContentView: View {
                 // scrolled under them. `PageIndicator` gives the dots a row of their own.
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 if sortedWeekends.count > 1 {
-                    PageIndicator(pageCount: sortedWeekends.count, currentPage: $selectedWeekendIndex)
+                    PageIndicator(pageCount: sortedWeekends.count, currentPage: userSelection(via: "page dots"))
                 }
             }
         }
@@ -178,7 +178,7 @@ struct ContentView: View {
             homeSelectionIfNeeded()
             setupRefreshTimer()
         }
-        .task { await refresh() }
+        .task { await store.refresh(.appeared) }
         .task { widgetInstall = await WidgetInstallStatus.current() }
         // Rescheduled from whatever the store holds now, and again whenever it changes. The
         // schedule arriving is what the pending alerts are made of, and on a cold launch it
@@ -209,6 +209,9 @@ struct ContentView: View {
             timingStartedAt = clock()
         }
         .onChange(of: selectedWeekendIndex) { _, _ in timingStartedAt = clock() }
+        .onChange(of: showAbout) { _, shown in AppLog.sheet("about", shown: shown) }
+        .onChange(of: showHelp) { _, shown in AppLog.sheet("help", shown: shown) }
+        .onChange(of: showSettings) { _, shown in AppLog.sheet("settings", shown: shown) }
         // `now` is read by every session row on every page, so writing it invalidates the whole
         // TabView — mid-swipe included. Nothing on this screen renders sub-minute granularity
         // (`countdown` and `finishedAgo` both stop at minutes), so poll at 1 Hz but only publish
@@ -223,7 +226,7 @@ struct ContentView: View {
             now = clock()
             decorationStartedAt = now
             timingStartedAt = now
-            Task { await refresh() }
+            Task { await store.refresh(.foreground) }
             // Re-asked on every activation because the answer is a snapshot, and the single most
             // likely thing to have happened while we were backgrounded is the user following the
             // instructions on this very card. Coming back to it still telling them to do what they
@@ -325,7 +328,10 @@ struct ContentView: View {
             // that is the most useful thing on the screen for them. It scrolls away like any other
             // card, and it is gone for good the moment they act — or the moment they say no.
             if widgetInstall.shouldPromptToInstall && !installPromptDismissed {
-                WidgetInstallCard(onDismiss: { installPromptDismissed = true })
+                WidgetInstallCard(onDismiss: {
+                    installPromptDismissed = true
+                    AppLog.ui.notice("card dismissed", ["card": "widget install"])
+                })
             }
             headerCard(weekend: weekend, sessions: sessions, nextSession: nextSession)
             sessionCard(sessions: sessions, animateTimings: animateTimings)
@@ -616,8 +622,18 @@ struct ContentView: View {
         Self.finishedUnits.string(for: DurationBreakdown(since: date, to: now))
     }
 
-    private func refresh() async {
-        await store.refresh()
+    /// The pager's selection as the person drives it. `homeSelectionIfNeeded` sets
+    /// `selectedWeekendIndex` directly, because placing the pager is not something anyone did.
+    private func userSelection(via: String) -> Binding<Int> {
+        Binding(get: { selectedWeekendIndex }, set: { showWeekend(at: $0, via: via) })
+    }
+
+    private func showWeekend(at index: Int, via: String) {
+        guard index != selectedWeekendIndex else { return }
+        selectedWeekendIndex = index
+        if sortedWeekends.indices.contains(index) {
+            AppLog.ui.notice("weekend shown", ["weekend": sortedWeekends[index], "via": via])
+        }
     }
 
     private func setupRefreshTimer() {
@@ -626,7 +642,7 @@ struct ContentView: View {
         refreshTimer = Timer.publish(every: interval, on: .main, in: .common)
             .autoconnect()
             .sink { _ in
-                Task { await refresh() }
+                Task { await store.refresh(.timer) }
                 // Reschedule: the interval this timer was built from may no longer be the right
                 // one now that time has passed.
                 setupRefreshTimer()

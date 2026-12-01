@@ -50,7 +50,7 @@ public class ScheduleStore: ObservableObject {
         // then cancelled on every launch.
         // Kick off a fetch immediately so the menu bar label is populated on
         // launch without waiting for the popover to be opened.
-        Task { await refresh() }
+        Task { await refresh(.launch) }
     }
 
     private func sortedSessionPairs() -> [(session: Session, weekend: RaceWeekend)] {
@@ -108,7 +108,7 @@ public class ScheduleStore: ObservableObject {
     /// Cancelling the caller cancels the refresh and the pass, which iOS does when the background
     /// task's time runs out. Waiting on a `Task`'s value does not pass cancellation on by itself.
     public func refreshAndConfirmFinishes() async {
-        let refreshing = refreshTask()
+        let refreshing = refreshTask(.background)
         await withTaskCancellationHandler { await refreshing.value } onCancel: { refreshing.cancel() }
         guard !Task.isCancelled else { return }
         await confirmer.awaitCurrentPass()
@@ -124,13 +124,16 @@ public class ScheduleStore: ObservableObject {
     /// On failure: use cache (even stale). On cache miss: blank state.
     ///
     /// Concurrent callers join the fetch already in flight instead of starting another.
-    public func refresh() async {
-        await refreshTask().value
+    public func refresh(_ trigger: RefreshTrigger) async {
+        await refreshTask(trigger).value
     }
 
     /// The refresh in flight, or a new one. It clears itself when done: no other refresh can
     /// start while it is in flight, so it is still the one recorded.
-    private func refreshTask() -> Task<Void, Never> {
+    private func refreshTask(_ trigger: RefreshTrigger) -> Task<Void, Never> {
+        // Which of the seven moments asked, and whether it started a fetch or joined one: the
+        // two things "the app did not update" needs answering first.
+        AppLog.store.notice("refresh requested", ["trigger": trigger, "joined": inFlightRefresh != nil])
         if let existing = inFlightRefresh { return existing }
         let task = Task {
             await performRefresh()
@@ -176,14 +179,28 @@ public class ScheduleStore: ObservableObject {
             AppLog.store.notice("refresh cancelled", ["weekends": self.weekends.count])
             return
         } catch {
-            if self.weekends.isEmpty, let cached = try? cache.load(for: appGroupID) {
+            guard self.weekends.isEmpty else {
+                // Keep what is already published — the cache restored at launch, or a fetch.
+                AppLog.store.error("refresh failed, keeping published state",
+                                   ["error": LogValue.error(error), "weekends": self.weekends.count])
+                confirmer.update(weekends: self.weekends)
+                return
+            }
+            // Was `try? cache.load(...)`, which made "no cache" and "cache unreadable" the same
+            // silent empty screen.
+            do {
+                let cached = try cache.load(for: appGroupID)
                 self.weekends = cached
                 AppLog.store.error("refresh failed, serving cache",
                                    ["error": LogValue.error(error), "weekends": cached.count])
-            } else {
-                // Keep whatever is already published — a stale cache from init, or nothing.
+            } catch let cacheError as CocoaError where cacheError.code == .fileReadNoSuchFile {
+                // A first launch offline: nothing has ever been cached. The refresh failure is
+                // the error; the missing file is the ordinary state `init` also logs as such.
                 AppLog.store.error("refresh failed, keeping published state",
-                                   ["error": LogValue.error(error), "weekends": self.weekends.count])
+                                   ["error": LogValue.error(error), "weekends": 0, "cache": "none"])
+            } catch let cacheError {
+                AppLog.store.error("refresh failed, cache unreadable",
+                                   ["error": LogValue.error(error), "cacheError": LogValue.error(cacheError)])
             }
         }
         confirmer.update(weekends: self.weekends)

@@ -41,7 +41,7 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Theme.Space.xxl)
 
-                    SessionAlertSettingsRows(scheduler: scheduler, onOpenSystemSettings: openSettings)
+                    SessionAlertSettingsRows(scheduler: scheduler, onOpenSystemSettings: { openSettings(for: "notifications") })
 
                     NoSpoilersSectionLabel(Strings.Activity.sectionLabel)
                     if activities.activitiesEnabled {
@@ -86,15 +86,23 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(Theme.Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(NoSpoilersCore.Strings.Alerts.openSettings, action: openSettings)
+            Button(NoSpoilersCore.Strings.Alerts.openSettings) { openSettings(for: "live activities") }
                 .font(.caption.weight(.semibold))
         }
         .padding(.horizontal, Theme.Space.xxl)
     }
 
-    private func openSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        openURL(url)
+    /// The app's page in Settings, where a denied permission can be undone. `reason` names which.
+    private func openSettings(for reason: String) {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            preconditionFailure("UIApplication.openSettingsURLString is not a URL")
+        }
+        AppLog.ui.notice("system settings chosen", ["for": reason])
+        openURL(url) { opened in
+            if !opened {
+                AppLog.ui.error("system settings open failed", ["for": reason])
+            }
+        }
     }
 }
 

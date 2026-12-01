@@ -136,8 +136,81 @@ public extension LogValue {
     /// one protocol to another is not a thing — so without this each call site invents its own
     /// `"\(error)"`, and the field ends up named five different things. Always under the key
     /// `"error"`, so `jq 'select(.error)'` is the whole-app failure filter.
+    ///
+    /// An object rather than a sentence, so a failure keeps what identifies it: the Swift type,
+    /// the detail, the `NSError` domain and code, the URL a Foundation network error names, and
+    /// the underlying error it wraps, recursively. Until 2026-12-01 it was `String(describing:)`,
+    /// which for a Foundation error is a `userInfo` dump that can run past `LogLine.byteBudget`
+    /// and drop the whole field. Swift errors carry no stack, so the type and cause chain are
+    /// what locate the failing code.
     static func error(_ error: any Error) -> LogValue {
-        .text(String(describing: error))
+        errorValue(error, depth: 0)
+    }
+
+    /// How many wrapped errors are followed. Foundation nests two or three at most; the bound
+    /// only stops a cycle.
+    private static let maximumCauseDepth = 4
+
+    private static func errorValue(_ error: any Error, depth: Int) -> LogValue {
+        let bridged = error as NSError
+        var fields = [
+            LogField("type", .text(String(reflecting: type(of: error)))),
+            LogField("detail", .text(detail(of: error, bridged: bridged))),
+            LogField("domain", .text(bridged.domain)),
+            LogField("code", .int(bridged.code)),
+        ]
+        // `NSDebugDescriptionKey` is not exported to Swift; this is its value.
+        if let debug = bridged.userInfo["NSDebugDescription"] as? String {
+            fields.append(LogField("debug", .text(debug)))
+        }
+        if let url = bridged.userInfo[NSURLErrorFailingURLStringErrorKey] as? String {
+            fields.append(LogField("url", .text(url)))
+        }
+        if depth < maximumCauseDepth, let cause = cause(of: error, bridged: bridged) {
+            fields.append(LogField("cause", errorValue(cause, depth: depth + 1)))
+        }
+        return .object(fields)
+    }
+
+    /// What went wrong, in the error's own terms.
+    ///
+    /// - A `DecodingError` names the coding path and its own debug description: those are what
+    ///   say *which* field of a feed or a cache broke. Its localized description is a generic
+    ///   "isn't in the correct format", and its `String(describing:)` nests the whole underlying
+    ///   error and can overrun the line.
+    /// - A Foundation error (`NSError`, `URLError`, `CocoaError`): its localized description is the
+    ///   sentence; its own description is a `userInfo` dump.
+    /// - Anything else is a Swift error whose own description carries its case and associated
+    ///   values ("unsuccessful(401)"), which the bridged localized description loses.
+    private static func detail(of error: any Error, bridged: NSError) -> String {
+        if let decoding = error as? DecodingError {
+            let (name, context) = decoding.caseAndContext
+            let path = context.codingPath.map(\.stringValue).joined(separator: ".")
+            return "\(name) at \(path.isEmpty ? "<root>" : path): \(context.debugDescription)"
+        }
+        if type(of: error) is NSError.Type || error is URLError || error is CocoaError {
+            return bridged.localizedDescription
+        }
+        return String(describing: error)
+    }
+
+    private static func cause(of error: any Error, bridged: NSError) -> (any Error)? {
+        if let decoding = error as? DecodingError {
+            return decoding.caseAndContext.context.underlyingError
+        }
+        return bridged.userInfo[NSUnderlyingErrorKey] as? any Error
+    }
+}
+
+private extension DecodingError {
+    var caseAndContext: (name: String, context: Context) {
+        switch self {
+        case .typeMismatch(_, let context): return ("typeMismatch", context)
+        case .valueNotFound(_, let context): return ("valueNotFound", context)
+        case .keyNotFound(let key, let context): return ("keyNotFound(\(key.stringValue))", context)
+        case .dataCorrupted(let context): return ("dataCorrupted", context)
+        @unknown default: return ("unknown", Context(codingPath: [], debugDescription: String(describing: self)))
+        }
     }
 }
 

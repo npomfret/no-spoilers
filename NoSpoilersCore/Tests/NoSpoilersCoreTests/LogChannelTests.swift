@@ -51,6 +51,62 @@ final class LogChannelTests: XCTestCase {
         XCTAssertEqual(parsed["_dropped"] as? Int, 1)
     }
 
+    func testASwiftErrorKeepsItsTypeAndAssociatedValue() {
+        let parsed = parse(LogLine.json("failed", ["error": LogValue.error(HTTPStatusError.unsuccessful(401))]))
+
+        let error = parsed["error"] as? [String: Any]
+        XCTAssertEqual(error?["type"] as? String, "NoSpoilersCore.HTTPStatusError")
+        XCTAssertEqual(error?["detail"] as? String, "unsuccessful(401)")
+        XCTAssertNil(error?["cause"])
+    }
+
+    func testAFoundationErrorKeepsItsCodeURLAndCauseWithinTheLineBudget() {
+        // A timeout as URLSession reports it: a URLError wrapping the CFNetwork error beneath.
+        let cause = NSError(domain: "kCFErrorDomainCFNetwork", code: -1001,
+                            userInfo: [NSLocalizedDescriptionKey: "The request timed out."])
+        let url = "https://api.openf1.org/v1/sessions?date_start%3E=2026-11-27T16:00:00Z"
+        let timeout = URLError(.timedOut, userInfo: [
+            NSLocalizedDescriptionKey: "The request timed out.",
+            NSURLErrorFailingURLStringErrorKey: url,
+            NSUnderlyingErrorKey: cause,
+        ])
+
+        let line = LogLine.json("finish lookup failed", ["pending": ["22-gp"], "error": LogValue.error(timeout)])
+
+        let error = parse(line)["error"] as? [String: Any]
+        XCTAssertEqual(error?["domain"] as? String, NSURLErrorDomain)
+        XCTAssertEqual(error?["code"] as? Int, URLError.timedOut.rawValue)
+        XCTAssertEqual(error?["detail"] as? String, "The request timed out.")
+        XCTAssertEqual(error?["url"] as? String, url)
+        let nested = error?["cause"] as? [String: Any]
+        XCTAssertEqual(nested?["domain"] as? String, "kCFErrorDomainCFNetwork")
+        XCTAssertEqual(nested?["code"] as? Int, -1001)
+    }
+
+    func testADecodingErrorKeepsTheFieldThatBrokeAndItsCause() {
+        struct Feed: Decodable { let round: Int }
+        let typeMismatch: any Error
+        do {
+            _ = try JSONDecoder().decode(Feed.self, from: Data(#"{"round":"twenty"}"#.utf8))
+            return XCTFail("precondition: the feed must not decode")
+        } catch { typeMismatch = error }
+        let malformed: any Error
+        do {
+            _ = try JSONDecoder().decode(Feed.self, from: Data("{".utf8))
+            return XCTFail("precondition: the feed must not parse")
+        } catch { malformed = error }
+
+        let mismatch = parse(LogLine.json("failed", ["error": LogValue.error(typeMismatch)]))["error"] as? [String: Any]
+        XCTAssertEqual(mismatch?["type"] as? String, "Swift.DecodingError")
+        let detail = mismatch?["detail"] as? String ?? ""
+        XCTAssertTrue(detail.hasPrefix("typeMismatch at round: "), detail)
+
+        let corrupted = parse(LogLine.json("failed", ["error": LogValue.error(malformed)]))["error"] as? [String: Any]
+        XCTAssertTrue((corrupted?["detail"] as? String ?? "").hasPrefix("dataCorrupted at <root>: "))
+        let cause = corrupted?["cause"] as? [String: Any]
+        XCTAssertEqual(cause?["domain"] as? String, NSCocoaErrorDomain, "the JSON parser's own error survives")
+    }
+
     func testQuotesNewlinesAndControlCharactersAreEscaped() {
         let nasty = "say \"hi\"\nline\ttwo\\end\u{0007}"
         let parsed = parse(LogLine.json("escaping", ["text": nasty]))

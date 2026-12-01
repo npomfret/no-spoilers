@@ -77,6 +77,19 @@ public struct SessionAlertSettingsRows: View {
         .onChange(of: wantsAnything) { _, _ in
             Task { await askIfWanted() }
         }
+        // The resulting reschedule is logged by the scheduler; these record that a person chose it.
+        .onChange(of: remindBeforeStart) { _, value in
+            AppLog.ui.notice("setting changed", ["key": SessionAlertDefaults.remindBeforeStartKey, "value": value])
+        }
+        .onChange(of: startLeadMinutes) { _, value in
+            AppLog.ui.notice("setting changed", ["key": SessionAlertDefaults.startLeadMinutesKey, "value": value])
+        }
+        .onChange(of: announceSafeToWatch) { _, value in
+            AppLog.ui.notice("setting changed", ["key": SessionAlertDefaults.announceSafeToWatchKey, "value": value])
+        }
+        .onChange(of: groupsRaw) { _, value in
+            AppLog.ui.notice("setting changed", ["key": SessionAlertDefaults.groupsKey, "value": value])
+        }
     }
 
     /// Asked from this screen and nowhere else, the first time it is opened with an alert on.

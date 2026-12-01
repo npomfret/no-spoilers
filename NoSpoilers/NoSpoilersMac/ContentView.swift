@@ -80,7 +80,13 @@ struct WeekendPopoverView: View {
             Divider()
             HStack(alignment: .top, spacing: Theme.Space.md) {
                 VStack(spacing: 0) {
-                    Button { NSWorkspace.shared.open(URL(string: "https://npomfret.github.io/no-spoilers/")!) } label: {
+                    Button {
+                        let website = URL(string: "https://npomfret.github.io/no-spoilers/")!
+                        AppLog.ui.notice("link chosen", ["url": website.absoluteString])
+                        if !NSWorkspace.shared.open(website) {
+                            AppLog.ui.error("link open failed", ["url": website.absoluteString])
+                        }
+                    } label: {
                         Label(Strings.Popover.website, systemImage: Theme.Icon.website)
                             .font(.system(size: 13))
                             .foregroundStyle(Theme.Palette.textTertiary(decemberNight: isDecemberNight))
@@ -101,7 +107,10 @@ struct WeekendPopoverView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(MenuRowButtonStyle())
-                    Button { NSApplication.shared.terminate(nil) } label: {
+                    Button {
+                        AppLog.ui.notice("quit chosen")
+                        NSApplication.shared.terminate(nil)
+                    } label: {
                         Label(Strings.Popover.quit, systemImage: Theme.Icon.quit)
                             .font(.system(size: 13))
                             .foregroundStyle(Theme.Palette.textTertiary(decemberNight: isDecemberNight))
@@ -181,14 +190,19 @@ struct WeekendPopoverView: View {
                 NoSpoilersWordmark(size: .medium, decemberNight: isDecemberNight)
                 Spacer()
                 if let home, home.round != weekend.round {
-                    NoSpoilersCurrentWeekendButton(decemberNight: isDecemberNight) { selectedRound = nil }
+                    NoSpoilersCurrentWeekendButton(decemberNight: isDecemberNight) {
+                        selectedRound = nil
+                        AppLog.ui.notice("weekend shown", ["weekend": home, "via": "current weekend"])
+                    }
                 }
                 NoSpoilersWeekendStepButton(.previous, decemberNight: isDecemberNight) {
                     selectedRound = previous?.round
+                    AppLog.ui.notice("weekend shown", ["weekend": previous, "via": "previous"])
                 }
                 .disabled(previous == nil)
                 NoSpoilersWeekendStepButton(.next, decemberNight: isDecemberNight) {
                     selectedRound = next?.round
+                    AppLog.ui.notice("weekend shown", ["weekend": next, "via": "next"])
                 }
                 .disabled(next == nil)
             }
@@ -367,7 +381,7 @@ struct WeekendPopoverView: View {
 }
 
 struct MenuBarPopoverRootView: View {
-    private enum Screen {
+    private enum Screen: String {
         case weekend
         case settings
         case about
@@ -399,6 +413,16 @@ struct MenuBarPopoverRootView: View {
                 AboutView(onDone: { screen = .weekend })
             }
         }
+        // The popover's About and Settings screens are the Mac's sheets, and log as iOS's do.
+        .onChange(of: screen) { old, new in
+            if old != .weekend { AppLog.sheet(old.rawValue, shown: false) }
+            if new != .weekend { AppLog.sheet(new.rawValue, shown: true) }
+        }
+        // The popover can close over About or Settings (Settings' Done does exactly that), and
+        // closing it releases this view, so every open still has its close.
+        .onDisappear {
+            if screen != .weekend { AppLog.sheet(screen.rawValue, shown: false) }
+        }
         .frame(width: 300)
         // Not pinned light any more. This subtree was `.preferredColorScheme(.light)` from the
         // Guideline 4 rejection of April 2026 until 2026-09-05, because the ground was a
@@ -427,8 +451,19 @@ struct SettingsView: View {
                 Toggle("", isOn: Binding(
                     get: { SMAppService.mainApp.status == .enabled },
                     set: { on in
-                        if on { try? SMAppService.mainApp.register() }
-                        else  { try? SMAppService.mainApp.unregister() }
+                        // Was `try?`: a refused registration left the switch springing back with
+                        // nothing anywhere to say why.
+                        do {
+                            if on { try SMAppService.mainApp.register() }
+                            else  { try SMAppService.mainApp.unregister() }
+                            // The status, not the request: a registration can succeed and still
+                            // need approval in System Settings, which leaves the switch off.
+                            AppLog.ui.notice("setting changed", ["key": "launchAtLogin", "value": on,
+                                                                 "status": SMAppService.mainApp.status.logName])
+                        } catch {
+                            AppLog.ui.error("launch at login change failed",
+                                            ["value": on, "error": LogValue.error(error)])
+                        }
                     }
                 ))
                 .labelsHidden()
@@ -460,6 +495,15 @@ struct SettingsView: View {
             .padding(.vertical, Theme.Space.lg)
         }
         .background(NoSpoilersBackground())
+        .onChange(of: showFlag) { _, value in
+            AppLog.ui.notice("setting changed", ["key": "menuBar.showFlag", "value": value])
+        }
+        .onChange(of: showSession) { _, value in
+            AppLog.ui.notice("setting changed", ["key": "menuBar.showSession", "value": value])
+        }
+        .onChange(of: showCountdown) { _, value in
+            AppLog.ui.notice("setting changed", ["key": "menuBar.showCountdown", "value": value])
+        }
     }
 
     /// The Notifications pane, which is the only place a denied prompt can be undone.
@@ -468,7 +512,24 @@ struct SettingsView: View {
     /// `com.apple.preference.notifications`: the pane was rewritten in Ventura and this app
     /// requires macOS 14, so the modern identifier is the one that is always right here.
     private func openNotificationSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
-        NSWorkspace.shared.open(url)
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else {
+            preconditionFailure("the Notifications settings URL is not a URL")
+        }
+        AppLog.ui.notice("system settings chosen", ["for": "notifications"])
+        if !NSWorkspace.shared.open(url) {
+            AppLog.ui.error("system settings open failed", ["for": "notifications"])
+        }
+    }
+}
+
+private extension SMAppService.Status {
+    var logName: String {
+        switch self {
+        case .notRegistered: return "notRegistered"
+        case .enabled: return "enabled"
+        case .requiresApproval: return "requiresApproval"
+        case .notFound: return "notFound"
+        @unknown default: return "unknown"
+        }
     }
 }

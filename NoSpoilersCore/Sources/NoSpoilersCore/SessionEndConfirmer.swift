@@ -182,10 +182,10 @@ public final class SessionEndConfirmer {
             let now = Date()
             let pending = Self.pendingSessions(in: weekends, at: now, confirmedEndDates: confirmedEndDates)
             guard let wake = Self.nextWake(sessions: sessions, pending: pending, at: now) else {
-                AppLog.sessionEnd.notice("watch idle", ["pending": pending.map(\.id)])
+                AppLog.sessionEnd.notice("watch idle", ["pending": SessionIDs(pending)])
                 return
             }
-            AppLog.sessionEnd.notice("watch armed", ["wake": wake, "pending": pending.map(\.id)])
+            AppLog.sessionEnd.notice("watch armed", ["wake": wake, "pending": SessionIDs(pending)])
             do {
                 try await Task.sleep(for: .seconds(wake.date.timeIntervalSince(now)))
             } catch { return } // Cancellation ends this schedule's watch; the next `update` owns it.
@@ -200,7 +200,7 @@ public final class SessionEndConfirmer {
             AppLog.sessionEnd.debug("nothing to confirm")
             return
         }
-        let ids = pending.map(\.id)
+        let ids = SessionIDs(pending)
         do {
             let keys = try await lookup.sessionKeys(for: pending)
             let finishes = try await lookup.finishDates(forSessionKeys: Set(keys.values),
@@ -218,17 +218,17 @@ public final class SessionEndConfirmer {
             // The poller retries either way — a transient OpenF1 outage should not abandon a
             // session that is about to be confirmed — but this is the line that says every call
             // is failing rather than that nothing is published yet.
-            AppLog.sessionEnd.error("finish lookup failed", ["pending": ids, "error": LogValue.error(error)])
+            AppLog.sessionEnd.error("finish lookup failed", ["error": LogValue.error(error), "pending": ids])
         }
     }
 
     private func record(pending: [Session], keys: [String: Int], finishes: [Int: Date], at now: Date) {
         var confirmed: [String] = []
-        var notListed: [String] = []
-        var notPublished: [String] = []
+        var notListed: [Session] = []
+        var notPublished: [Session] = []
         for session in pending {
-            guard let key = keys[session.id] else { notListed.append(session.id); continue }
-            guard let endDate = finishes[key] else { notPublished.append(session.id); continue }
+            guard let key = keys[session.id] else { notListed.append(session); continue }
+            guard let endDate = finishes[key] else { notPublished.append(session); continue }
             guard endDate >= session.startsAt, endDate <= now else {
                 AppLog.sessionEnd.error("finish rejected", ["session": session, "key": key, "endedAt": endDate])
                 continue
@@ -239,11 +239,12 @@ public final class SessionEndConfirmer {
             AppLog.sessionEnd.notice("end confirmed", ["session": session, "key": key, "endedAt": endDate])
             confirmed.append(session.id)
         }
+        // A count for what was confirmed: each has its own line above.
         AppLog.sessionEnd.notice("finish lookup complete", [
             "pending": pending.count,
-            "confirmed": confirmed,
-            "notListed": notListed,
-            "notPublished": notPublished,
+            "confirmed": confirmed.count,
+            "notListed": SessionIDs(notListed),
+            "notPublished": SessionIDs(notPublished),
         ])
         guard !confirmed.isEmpty else { return }
         persist()
@@ -262,5 +263,23 @@ extension SessionEndConfirmer.Wake: LogRepresentable {
         case .retry(let date): return .object(["reason": "retry", "at": date])
         case .scheduledEnd(let date): return .object(["reason": "scheduled end", "at": date])
         }
+    }
+}
+
+/// Session ids for a log line: how many, and the first ten.
+///
+/// A first pass on a new install has a season's worth pending. As a full list that overran
+/// `LogLine.byteBudget` on a simulator run on 2026-12-01 and was dropped from the line, so
+/// every id list in this file goes through here.
+private struct SessionIDs: LogRepresentable {
+    static let shown = 10
+    let ids: [String]
+
+    init(_ sessions: [Session]) {
+        ids = sessions.map(\.id)
+    }
+
+    var logValue: LogValue {
+        .object(["count": ids.count, "first": Array(ids.prefix(Self.shown))])
     }
 }
