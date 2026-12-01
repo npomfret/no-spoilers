@@ -102,6 +102,14 @@ public enum AppLog {
     /// the only evidence there will ever be.
     public static let activity = LogChannel(subsystem: subsystem, category: "activity")
 
+    /// iOS background app refresh: when the system woke the app, what it did, and when it asked
+    /// to be woken next.
+    ///
+    /// Written only by the iOS target. Like `intents`, it runs with no screen and nothing
+    /// attached, and whether iOS honours a request at all is decided outside the app — so the
+    /// request, the wake and its outcome are the only evidence that it is working.
+    public static let background = LogChannel(subsystem: subsystem, category: "background")
+
     /// Siri, Spotlight and the Shortcuts app asking what is on next.
     ///
     /// Written only by the iOS target. The reason it needs a channel is the same one the widget

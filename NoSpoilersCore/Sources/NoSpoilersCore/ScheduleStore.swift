@@ -20,7 +20,7 @@ public class ScheduleStore: ObservableObject {
 
     public init(appGroupID: String? = nil) {
         self.appGroupID = appGroupID
-        self.confirmer = SessionEndConfirmer(appGroupID: appGroupID)
+        self.confirmer = SessionEndConfirmer(appGroupID: appGroupID, lookup: OpenF1Client())
         self.confirmedEndDates = confirmer.confirmedEndDates
         // Eagerly load from cache so UI has data before refresh() completes.
         //
@@ -45,8 +45,9 @@ public class ScheduleStore: ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
             AppLog.store.notice("widget reload requested", ["reason": "end confirmed"])
         }
-        // Kick off overrun polling with whatever data we have now.
-        confirmer.update(weekends: self.weekends)
+        // No `confirmer.update` here: the refresh below calls it whether it succeeds or fails
+        // (only a cancelled refresh skips it), and one here only started a pass that the refresh
+        // then cancelled on every launch.
         // Kick off a fetch immediately so the menu bar label is populated on
         // launch without waiting for the popover to be opened.
         Task { await refresh() }
@@ -99,19 +100,44 @@ public class ScheduleStore: ObservableObject {
         return label
     }
 
+    /// Refreshes and then waits for the finish-confirmation pass the refresh started.
+    ///
+    /// For iOS background refresh, which is suspended as soon as its handler returns: `refresh()`
+    /// alone would return with the OpenF1 lookup still in flight.
+    ///
+    /// Cancelling the caller cancels the refresh and the pass, which iOS does when the background
+    /// task's time runs out. Waiting on a `Task`'s value does not pass cancellation on by itself.
+    public func refreshAndConfirmFinishes() async {
+        let refreshing = refreshTask()
+        await withTaskCancellationHandler { await refreshing.value } onCancel: { refreshing.cancel() }
+        guard !Task.isCancelled else { return }
+        await confirmer.awaitCurrentPass()
+    }
+
+    /// When background refresh should next run to confirm a finish, or `nil` when the schedule
+    /// has nothing left to confirm.
+    public func nextBackgroundFinishCheck(at now: Date) -> Date? {
+        confirmer.nextBackgroundCheck(in: weekends, at: now)
+    }
+
     /// Fetch → save to cache → update published state.
     /// On failure: use cache (even stale). On cache miss: blank state.
     ///
     /// Concurrent callers join the fetch already in flight instead of starting another.
     public func refresh() async {
-        if let existing = inFlightRefresh {
-            await existing.value
-            return
+        await refreshTask().value
+    }
+
+    /// The refresh in flight, or a new one. It clears itself when done: no other refresh can
+    /// start while it is in flight, so it is still the one recorded.
+    private func refreshTask() -> Task<Void, Never> {
+        if let existing = inFlightRefresh { return existing }
+        let task = Task {
+            await performRefresh()
+            inFlightRefresh = nil
         }
-        let task = Task { await performRefresh() }
         inFlightRefresh = task
-        await task.value
-        if inFlightRefresh == task { inFlightRefresh = nil }
+        return task
     }
 
     private func performRefresh() async {
@@ -144,6 +170,11 @@ public class ScheduleStore: ObservableObject {
                 WidgetCenter.shared.reloadAllTimelines()
                 AppLog.store.notice("widget reload requested", ["reason": "schedule changed"])
             }
+        } catch where error.isCancellation {
+            // Background refresh ran out of time. Nothing changed, and a pass started now would
+            // only be suspended with the app.
+            AppLog.store.notice("refresh cancelled", ["weekends": self.weekends.count])
+            return
         } catch {
             if self.weekends.isEmpty, let cached = try? cache.load(for: appGroupID) {
                 self.weekends = cached

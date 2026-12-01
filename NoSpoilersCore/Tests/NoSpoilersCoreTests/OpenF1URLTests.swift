@@ -14,47 +14,19 @@ import XCTest
 /// Sprint Qualifying**, silently, for as long as the feature had existed.
 final class OpenF1URLTests: XCTestCase {
 
-    /// 2026-08-17T13:00:00Z. Mid-year on purpose: `sessionsURL` takes the year from
-    /// `Calendar.current`, so a fixture near a year boundary would assert differently depending
-    /// on where the machine running it is.
+    /// 2026-08-17T13:00:00Z.
     private let startsAt = Date(timeIntervalSince1970: 1_786_971_600)
 
-    private func session(_ kind: SessionKind) -> Session {
-        Session(round: 14, grandPrixName: "Belgian Grand Prix",
-                location: "Spa-Francorchamps", kind: kind, startsAt: startsAt)
-    }
-
-    func testTheSessionLookupWindowIsTwoDaysEitherSideOfTheScheduledStart() throws {
-        // Was fifteen minutes, which missed Singapore 2026 qualifying: the feed said 13:00Z,
-        // OpenF1 said 13:30Z, and no key was ever found.
-        let url = try OpenF1Client.sessionsURL(for: session(.race))
+    func testTheSessionListAsksForEveryNameInTheWindow() throws {
+        // Names are matched locally, so none is sent: the double-encoding this file was written
+        // for cannot reach a session name any more.
+        let url = try OpenF1Client.sessionsURL(from: startsAt.addingTimeInterval(-2 * 86_400),
+                                               to: startsAt.addingTimeInterval(2 * 86_400))
 
         XCTAssertEqual(url.absoluteString,
                        "https://api.openf1.org/v1/sessions"
-                       + "?year=2026"
-                       + "&session_name=Race"
-                       + "&date_start%3E=2026-08-15T13:00:00Z"
+                       + "?date_start%3E=2026-08-15T13:00:00Z"
                        + "&date_start%3C=2026-08-19T13:00:00Z")
-    }
-
-    func testAMultiWordSessionNameIsEncodedExactlyOnce() throws {
-        // The regression. `%2520` is a request for a session literally named "Sprint%20Qualifying",
-        // which OpenF1 has never had and never will.
-        let url = try OpenF1Client.sessionsURL(for: session(.sprintQualifying))
-
-        XCTAssertTrue(url.absoluteString.contains("&session_name=Sprint%20Qualifying"),
-                      "unexpected: \(url.absoluteString)")
-        XCTAssertFalse(url.absoluteString.contains("%25"), "double-encoded: \(url.absoluteString)")
-    }
-
-    func testEveryKindOfSessionCanBeAskedForByItsOpenF1Name() throws {
-        for kind in SessionKind.allCases {
-            let url = try OpenF1Client.sessionsURL(for: session(kind))
-            let expected = kind.openF1SessionName.replacingOccurrences(of: " ", with: "%20")
-
-            XCTAssertTrue(url.absoluteString.contains("&session_name=\(expected)&"),
-                          "\(kind.rawValue): \(url.absoluteString)")
-        }
     }
 
     func testAURLFoundationWouldRewriteIsRefusedRatherThanSent() {
@@ -77,13 +49,13 @@ final class OpenF1URLTests: XCTestCase {
         XCTAssertEqual(try OpenF1Client.url(clean).absoluteString, clean)
     }
 
-    func testTheEndConfirmationAsksOnlyForTheSessionFinishedRecord() throws {
-        let url = try OpenF1Client.sessionFinishedURL(forSessionKey: 9999)
+    func testTheEndConfirmationAsksOnlyForSessionFinishedRecords() throws {
+        let url = try OpenF1Client.sessionFinishedURL(since: startsAt)
 
         XCTAssertEqual(url.absoluteString,
                        "https://api.openf1.org/v1/race_control"
-                       + "?session_key=9999"
-                       + "&category=SessionStatus"
-                       + "&message=SESSION%20FINISHED")
+                       + "?category=SessionStatus"
+                       + "&message=SESSION%20FINISHED"
+                       + "&date%3E=2026-08-17T13:00:00Z")
     }
 }

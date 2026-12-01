@@ -60,10 +60,76 @@ final class SessionEndConfirmerTests: XCTestCase {
             confirmedEndDates: [:]), [practice])
     }
 
-    func testAnArchivedWeekendIsNotPolled() {
+    func testAnArchivedWeekendsUnconfirmedFinishIsStillRetried() {
+        // Qatar 2026: the race was unconfirmed when its weekend was archived on phones that had
+        // not opened the app, and said "Finish not confirmed" for good with the finish published.
         let session = sprint()
         let archived = RaceWeekendResolver.archiveDate(of: weekend([session]), confirmedEndDates: [:])
         XCTAssertEqual(SessionEndConfirmer.pendingSessions(
-            in: [weekend([session])], at: archived, confirmedEndDates: [:]), [])
+            in: [weekend([session])], at: archived.addingTimeInterval(7 * 86_400),
+            confirmedEndDates: [:]), [session])
+    }
+
+    // MARK: - Watch cadence
+
+    func testARecentlyEndedUnconfirmedSessionIsRetriedInTwoMinutes() {
+        let session = sprint()
+        let now = session.endsAt.addingTimeInterval(SessionEndConfirmer.retryWindow - 60)
+        XCTAssertEqual(SessionEndConfirmer.nextWake(sessions: [session], pending: [session], at: now),
+                       .retry(now.addingTimeInterval(SessionEndConfirmer.retryInterval)))
+    }
+
+    func testAnOldUnconfirmedSessionWaitsForTheNextScheduledEndInsteadOfRetrying() {
+        let session = sprint()
+        let race = Session(round: 17, grandPrixName: "Singapore Grand Prix", location: "Singapore",
+                           kind: .race, startsAt: start.addingTimeInterval(3 * 86_400))
+        let now = session.endsAt.addingTimeInterval(SessionEndConfirmer.retryWindow)
+        XCTAssertEqual(SessionEndConfirmer.nextWake(sessions: [session, race], pending: [session], at: now),
+                       .scheduledEnd(race.endsAt))
+    }
+
+    func testTheWatchGoesIdleWhenOnlyARefreshCanChangeAnything() {
+        let session = sprint()
+        let now = session.endsAt.addingTimeInterval(SessionEndConfirmer.retryWindow)
+        XCTAssertNil(SessionEndConfirmer.nextWake(sessions: [session], pending: [session], at: now))
+    }
+
+    func testAScheduledEndSoonerThanTheRetryWakesFirst() {
+        let session = sprint()
+        let now = session.endsAt.addingTimeInterval(-60)
+        XCTAssertEqual(SessionEndConfirmer.nextWake(sessions: [session], pending: [], at: now),
+                       .scheduledEnd(session.endsAt))
+    }
+
+    // MARK: - Background refresh
+
+    func testBackgroundRefreshComesBackSoonWhileARecentFinishIsUnconfirmed() {
+        let session = sprint()
+        let now = session.endsAt.addingTimeInterval(3600)
+        XCTAssertEqual(SessionEndConfirmer.nextBackgroundCheck(
+            in: [weekend([session])], at: now, confirmedEndDates: [:]),
+            now.addingTimeInterval(SessionEndConfirmer.backgroundRetryDelay))
+    }
+
+    func testBackgroundRefreshComesBackHourlyWhileOnlyAnOldFinishIsUnconfirmed() {
+        let session = sprint()
+        let now = session.endsAt.addingTimeInterval(2 * 86_400)
+        XCTAssertEqual(SessionEndConfirmer.nextBackgroundCheck(
+            in: [weekend([session])], at: now, confirmedEndDates: [:]),
+            now.addingTimeInterval(SessionEndConfirmer.backgroundStaleRetryDelay))
+    }
+
+    func testBackgroundRefreshWaitsUntilTheNextFinishShouldBePublished() {
+        let session = sprint()
+        XCTAssertEqual(SessionEndConfirmer.nextBackgroundCheck(
+            in: [weekend([session])], at: start, confirmedEndDates: [:]),
+            session.endsAt.addingTimeInterval(SessionEndConfirmer.publishDelay))
+    }
+
+    func testBackgroundRefreshIsNotNeededOnceEverythingIsConfirmed() {
+        let session = sprint()
+        XCTAssertNil(SessionEndConfirmer.nextBackgroundCheck(
+            in: [weekend([session])], at: session.endsAt.addingTimeInterval(3600),
+            confirmedEndDates: [session.id: session.endsAt]))
     }
 }

@@ -5,11 +5,11 @@ import Foundation
 /// Historical data (sessions that ended >30 min ago) is free with no authentication.
 /// Real-time data requires a paid subscription, which this client does not use.
 ///
-/// ## Why these methods throw *and* return an optional
+/// ## Why these methods throw *and* can leave a session out
 ///
 /// There are two entirely different "no answer" here and the caller has to tell them apart.
 ///
-/// - **`nil` — the query worked and OpenF1 has nothing yet.** Completely ordinary: the free tier
+/// - **Absent from the result — the query worked and OpenF1 has nothing yet.** Completely ordinary: the free tier
 ///   publishes `SESSION FINISHED` roughly 30 minutes late, which is the whole reason
 ///   `SessionEndConfirmer` polls at all. Nothing is wrong and nothing needs saying loudly.
 /// - **A throw — the query did not work.** Network down, non-2xx status, schema changed.
@@ -23,7 +23,7 @@ import Foundation
 /// failure in this package is already spelled — `ScheduleFetcher.fetch()`, `ScheduleCache.load`,
 /// `ScheduleCache.save` — and one error style per package is worth more than a marginally
 /// prettier call site.
-struct OpenF1Client {
+struct OpenF1Client: FinishLookup {
     private static let base = "https://api.openf1.org/v1"
 
     private static let decoder: JSONDecoder = {
@@ -43,24 +43,70 @@ struct OpenF1Client {
     }()
 
     // MARK: - Public interface
+    //
+    // Both lookups are batched: one request answers every pending session, however many there
+    // are. Until 2026-12-01 each session cost two requests of its own, which is why confirmation
+    // was only affordable for the weekend on screen — and why Qatar 2026's race, unconfirmed when
+    // its weekend was archived, stayed "Finish not confirmed" for good.
 
-    /// Returns the OpenF1 `session_key` for the given calendar session, or `nil` if OpenF1 has no
-    /// matching session — which for a session that has only just started is the normal answer.
+    /// The OpenF1 `session_key` of each calendar session OpenF1 lists, keyed by `Session.id`.
+    /// A session OpenF1 does not list yet is absent, which for one that has only just started is
+    /// the normal answer.
     ///
     /// Throws if the lookup could not be made: see the note on the type.
-    func findSessionKey(for session: Session) async throws -> Int? {
-        let results: [OF1Session] = try await get(Self.sessionsURL(for: session))
-        return results.first?.sessionKey
+    func sessionKeys(for sessions: [Session]) async throws -> [String: Int] {
+        guard let earliest = sessions.map(\.startsAt).min(),
+              let latest = sessions.map(\.startsAt).max() else { return [:] }
+        let listed: [OF1Session] = try await get(Self.sessionsURL(
+            from: earliest.addingTimeInterval(-Self.sessionLookupWindow),
+            to: latest.addingTimeInterval(Self.sessionLookupWindow)))
+        return Self.sessionKeys(for: sessions, in: listed)
     }
 
-    /// Returns the confirmed actual end time for a session, or `nil` if the `SESSION FINISHED`
-    /// record is not yet in the free historical tier (i.e. it ended less than ~30 min ago).
+    /// The actual end of each of `keys` that OpenF1 has published, by session key. A key with no
+    /// `SESSION FINISHED` record yet is absent: the free historical tier publishes it roughly 30
+    /// minutes after the session ends.
     ///
     /// Throws if the lookup could not be made: see the note on the type.
-    func confirmedEndDate(forSessionKey key: Int) async throws -> Date? {
-        let events: [OF1RaceControl] = try await get(Self.sessionFinishedURL(forSessionKey: key))
-        // Qualifying produces one SESSION FINISHED per phase; take the latest.
-        return events.map(\.date).max()
+    func finishDates(forSessionKeys keys: Set<Int>, since: Date) async throws -> [Int: Date] {
+        guard !keys.isEmpty else { return [:] }
+        let events: [OF1RaceControl] = try await get(Self.sessionFinishedURL(since: since))
+        return Self.latestFinish(in: events, forSessionKeys: keys)
+    }
+
+    // MARK: - Matching
+
+    /// The name identifies the session within a weekend; the window only has to pick the
+    /// weekend. It was ±15 minutes until 2026-10-10, when the schedule feed had Singapore
+    /// qualifying at 13:00Z and OpenF1 had it at 13:30Z: no key was ever found, so the session
+    /// stayed "Finish not confirmed" while OpenF1 held its finish. Two days either side absorbs a
+    /// feed disagreement or a postponement and still cannot reach the same session a week away on
+    /// a back-to-back weekend.
+    static let sessionLookupWindow: TimeInterval = 2 * 86_400
+
+    /// Each session's nearest OpenF1 namesake within `sessionLookupWindow` of its scheduled start.
+    static func sessionKeys(for sessions: [Session], in listed: [OF1Session]) -> [String: Int] {
+        var keys: [String: Int] = [:]
+        for session in sessions {
+            let candidates = listed.filter {
+                $0.sessionName == session.kind.openF1SessionName
+                    && abs($0.dateStart.timeIntervalSince(session.startsAt)) <= sessionLookupWindow
+            }
+            let nearest = candidates.min {
+                abs($0.dateStart.timeIntervalSince(session.startsAt))
+                    < abs($1.dateStart.timeIntervalSince(session.startsAt))
+            }
+            if let nearest { keys[session.id] = nearest.sessionKey }
+        }
+        return keys
+    }
+
+    /// The latest `SESSION FINISHED` of each requested key. Qualifying has one per phase.
+    static func latestFinish(in events: [OF1RaceControl], forSessionKeys keys: Set<Int>) -> [Int: Date] {
+        events.filter { keys.contains($0.sessionKey) }
+            .reduce(into: [:]) { latest, event in
+                latest[event.sessionKey] = max(latest[event.sessionKey] ?? event.date, event.date)
+            }
     }
 
     // MARK: - URLs
@@ -75,46 +121,32 @@ struct OpenF1Client {
     // the `%` of an already-encoded space into `%25`. Every multi-word session name went out as
     // `Practice%25201`, which OpenF1 answers with "no results", which this client reported as "not
     // published yet". **Session-end confirmation had never once worked for FP1, FP2, FP3 or Sprint
-    // Qualifying**, and could not: the failure was identical to the ordinary answer. Race, Sprint
-    // and Qualifying worked only because their names have no space in them.
+    // Qualifying**, and could not: the failure was identical to the ordinary answer. Session names
+    // are now matched locally and never sent, but the dates still need the filter syntax.
     //
     // Writing the encoding out in full means the fixup has nothing to do, which `url(_:)` then
     // enforces outright.
 
-    static let sessionLookupWindow: TimeInterval = 2 * 86_400
-
-    static func sessionsURL(for session: Session) throws -> URL {
-        let year = Calendar.current.component(.year, from: session.startsAt)
-        let fmt = ISO8601DateFormatter()
-        fmt.timeZone = TimeZone(secondsFromGMT: 0)
-        // The name identifies the session within a weekend; the window only has to pick the
-        // weekend. It was ±15 minutes until 2026-10-10, when the schedule feed had Singapore
-        // qualifying at 13:00Z and OpenF1 had it at 13:30Z: no key was ever found, so the
-        // session stayed "Finish not confirmed" while OpenF1 held its finish. Two days either
-        // side absorbs a feed disagreement or a postponement and still cannot reach the same
-        // session a week away on a back-to-back weekend.
-        let lo = fmt.string(from: session.startsAt.addingTimeInterval(-sessionLookupWindow))
-        let hi = fmt.string(from: session.startsAt.addingTimeInterval( sessionLookupWindow))
-        // Was `?? ""`, a sentinel that would have asked OpenF1 for every session of the year
-        // named nothing at all, and reported the empty result as "not published yet".
-        guard let name = session.kind.openF1SessionName
-            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
-        else {
-            throw OpenF1Error.unencodableSessionName(session.kind.openF1SessionName)
-        }
-
-        return try url("\(base)/sessions"
-            + "?year=\(year)"
-            + "&session_name=\(name)"
-            + "&date_start%3E=\(lo)"
-            + "&date_start%3C=\(hi)")
+    /// Every session starting inside the window, of any name.
+    static func sessionsURL(from: Date, to: Date) throws -> URL {
+        try url("\(base)/sessions"
+            + "?date_start%3E=\(timestamp(from))"
+            + "&date_start%3C=\(timestamp(to))")
     }
 
-    static func sessionFinishedURL(forSessionKey key: Int) throws -> URL {
+    /// Only `SESSION FINISHED` records, which carry a session key and a time and nothing else
+    /// that matters here: no other race-control message is ever requested.
+    static func sessionFinishedURL(since: Date) throws -> URL {
         try url("\(base)/race_control"
-            + "?session_key=\(key)"
-            + "&category=SessionStatus"
-            + "&message=SESSION%20FINISHED")
+            + "?category=SessionStatus"
+            + "&message=SESSION%20FINISHED"
+            + "&date%3E=\(timestamp(since))")
+    }
+
+    private static func timestamp(_ date: Date) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        return fmt.string(from: date)
     }
 
     /// Refuses a URL that Foundation would rewrite on the way through.
@@ -147,24 +179,35 @@ struct OpenF1Client {
         // covers that instead, at build time, where it can actually be told apart.
         if let http = response as? HTTPURLResponse, http.statusCode == 404 { return [] }
         try response.requireSuccess()
-        return try Self.decoder.decode([T].self, from: data)
+        return try Self.decode(data)
+    }
+
+    static func decode<T: Decodable>(_ data: Data) throws -> [T] {
+        try decoder.decode([T].self, from: data)
     }
 }
 
 enum OpenF1Error: Error, Equatable {
-    case invalidEndDate(Date)
     /// Foundation would have rewritten this URL. See `url(_:)`.
     case malformedURL(String)
-    case unencodableSessionName(String)
 }
 
-// MARK: - Private decodable types
+// MARK: - Decodable types
+//
+// Only the fields this client reads. Anything else OpenF1 sends is ignored by the decoder and
+// never reaches the app.
 
-private struct OF1Session: Decodable {
+struct OF1Session: Decodable, Equatable {
     let sessionKey: Int
-    enum CodingKeys: String, CodingKey { case sessionKey = "session_key" }
+    let sessionName: String
+    let dateStart: Date
+    enum CodingKeys: String, CodingKey {
+        case sessionKey = "session_key", sessionName = "session_name", dateStart = "date_start"
+    }
 }
 
-private struct OF1RaceControl: Decodable {
+struct OF1RaceControl: Decodable, Equatable {
+    let sessionKey: Int
     let date: Date
+    enum CodingKeys: String, CodingKey { case sessionKey = "session_key", date }
 }

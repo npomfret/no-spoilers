@@ -31,11 +31,11 @@ import Foundation
 /// the tail, which is why the number is loose rather than tight: it is set to catch a hang, not to
 /// police latency.
 ///
-/// The bound matters most to `SessionEndConfirmer.pollLoop`, which walks its pending sessions
-/// sequentially and only then sleeps 120 seconds. Under `.shared` two hung lookups stretched that
-/// cycle to four minutes — a confirmer that exists to retire an "In Progress" badge early, running
-/// at half speed exactly when the network is bad. A lookup that times out costs one retry out of
-/// the dozens the grace window allows; a cycle that silently doubles costs the feature.
+/// The bound matters most to iOS background refresh, which has roughly 30 seconds for a schedule
+/// fetch and a `SessionEndConfirmer` pass — two OpenF1 requests, one after the other — and is
+/// cancelled when that runs out. Under `.shared` one hung request could take the whole budget. It
+/// also keeps the confirmer's two-minute retry a two-minute retry when the network is bad: a lookup
+/// that times out costs one retry, where a cycle that silently doubles costs the feature.
 ///
 /// ## If a site needs different numbers
 ///
@@ -55,4 +55,12 @@ public enum HTTPSession {
         configuration.timeoutIntervalForResource = 20
         return URLSession(configuration: configuration)
     }()
+}
+
+extension Error {
+    /// The caller's task was cancelled: Swift's own `CancellationError`, or the `URLError` a
+    /// cancelled `URLSession` request ends with. An outcome to record at `.notice`, never a failure.
+    var isCancellation: Bool {
+        self is CancellationError || (self as? URLError)?.code == .cancelled
+    }
 }

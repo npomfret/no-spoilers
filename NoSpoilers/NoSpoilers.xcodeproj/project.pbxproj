@@ -50,6 +50,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		1B1194F02F77E7A20024514F /* Exceptions for "NoSpoilers" folder in "NoSpoilersApp" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 1B1194A02F77E70C0024514F /* NoSpoilersApp */;
+		};
 		1B1194CA2F77E7A20024514F /* Exceptions for "NoSpoilersWidget" folder in "NoSpoilersWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -62,6 +69,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		1B1194A32F77E70C0024514F /* NoSpoilers */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				1B1194F02F77E7A20024514F /* Exceptions for "NoSpoilers" folder in "NoSpoilersApp" target */,
+			);
 			path = NoSpoilers;
 			sourceTree = "<group>";
 		};
@@ -450,6 +460,7 @@
 				DEVELOPMENT_TEAM = 6FZN56WC8G;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NoSpoilers/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "No Spoilers";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -486,6 +497,7 @@
 				DEVELOPMENT_TEAM = 6FZN56WC8G;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NoSpoilers/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "No Spoilers";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
