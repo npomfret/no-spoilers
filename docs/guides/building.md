@@ -51,8 +51,14 @@ should.
     the tip is fine and is the ordinary TeamCity case: a revision is pinned when a build is queued,
     and that verified revision is what ships. **It never commits, rebases or pushes a branch**, so
     the archived commit is the verified commit.
-  - **It refuses a closed train** with `appstore_status.closed_train`, and names the two commands
-    that record the approval and open the next version.
+  - **It steps past a closed train.** It ships the committed `MARKETING_VERSION` while
+    `appstore_status.closed_train` says Apple still takes builds of it, and otherwise the next patch
+    version Apple does (`shipping_version`), stamped on the archive's command line and never
+    committed. Each version it steps past that is on the store gets its approval tag first
+    (`tag_approved.py --apply`, idempotent); one approved but not yet released is closed too
+    (`appstore_status.CLOSED`). Until 2026-12-01 it refused instead and named `tag_approved.py` and
+    `open-version.sh`, so every release stopped `Ship` until a person ran them (`ShipIos #5`/`#6`
+    and `ShipMacos #5`/`#6`, after 1.1.7 went on sale).
   - **It runs `scripts/verify-core-tests.sh`** unless `--tested` says the caller verified this exact
     commit — which only `Ship` passes, beside its snapshot dependency on `Verify`.
   - **It reserves the build number by pushing `build/N` before archiving.** N is
@@ -64,8 +70,8 @@ should.
     one second wrote identical tag objects and both pushes succeeded. A reserved number that never reaches Apple is harmless. A run is one platform, one number and
     one upload, so one commit shipped to both platforms spends two numbers: until 2026-09-10 an `all`
     run shipped both under one.
-  - Then a Release archive with `CURRENT_PROJECT_VERSION=N` on the command
-    line; a check that every `.app` and `.appex` reads N and the project's version, because an app
+  - Then a Release archive with `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION=N` on the command
+    line; a check that every `.app` and `.appex` reads that version and N, because an app
     whose widget extension disagrees is refused at upload; and one authenticated `-exportArchive`
     with `method=app-store-connect`, `destination=upload`, `uploadSymbols=true` and
     **`manageAppVersionAndBuildNumber=false`** — its default is YES, and Xcode would renumber the
@@ -96,10 +102,13 @@ should.
   - `--archive-only` archives and exports locally and uploads nothing, and on macOS checks the
     package's installer signature: the way to prove signing without spending a number.
   - **Final App Review submission is a person pressing Submit.** Nothing here submits.
-- **A version is opened by `scripts/open-version.sh X.Y.Z`**, and by nothing that archives. It sets
-  `MARKETING_VERSION` in every configuration, commits `open vX.Y.Z` and pushes it, refusing a dirty
-  tree, a checkout that is not exactly `origin/main`, and a version that does not move forward or
-  that a tag already claims. That commit is verified like any other, and ships when `Ship` is pressed.
+- **The committed `MARKETING_VERSION` is the floor, not always what shipped.** After a release
+  `Ship` ships the next patch without a commit; the run's record (`version`, `committed_version`)
+  and its `build/N` tag message say which version a build carries. A deliberate jump (1.2.0) is
+  `scripts/open-version.sh X.Y.Z`: it sets `MARKETING_VERSION` in every configuration, commits
+  `open vX.Y.Z` and pushes it, refusing a dirty tree, a checkout that is not exactly `origin/main`,
+  and a version that does not move forward or that a tag already claims. That commit is verified
+  like any other, and ships when `Ship` is pressed.
 - **What went, on 2026-09-10, and why.** `scripts/ship.sh`, `ship-ios.sh` and `ship-appstore.sh`,
   `release.sh`'s `app-store` and `both` channels, `_version.sh: version_to_ship`, and
   `NoSpoilers/ExportOptions-AppStore.plist` with its deprecated `app-store` method. Every press of
@@ -222,10 +231,10 @@ then be regenerated with the renewed certificate and installed on the agent mach
 - **Current build and approval tags, with historical bare version tags retained.** Bare `vX.Y.Z`
   tags came from the retired release engine; they are provenance, not a current delivery trigger.
   - `build/N` — build number N was reserved for an archive of this commit. One per run of `submit_build.py`, annotated, **pushed before the archive**, because the push is what makes the number that run's. A number reserved and never uploaded is harmless; the run's record says which platforms reached App Store Connect. A second run on an unchanged commit reserves a new number and puts a second tag on the same commit.
-  - `ios/vX.Y.Z` and `macos/vX.Y.Z` — the build of X.Y.Z Apple approved for that platform, on that build's commit. Written by `scripts/tag_approved.py PLATFORM VERSION --apply`, which asks `appstore_status.py --approved` for the build number and `ship_commit` for its commit (`build/N`, or the bump commit for 10001–10022). Two names because the platforms are approved at different builds — iOS 1.1.2 at 10012, macOS 1.1.2 not yet submitted. A person runs it once Apple approves; `submit_build.py`'s closed-train refusal names it, beside `open-version.sh`. It never moves a tag: one already on the right commit is kept, one on a different commit stops the run.
+  - `ios/vX.Y.Z` and `macos/vX.Y.Z` — the build of X.Y.Z Apple approved for that platform, on that build's commit. Written by `scripts/tag_approved.py PLATFORM VERSION --apply`, which asks `appstore_status.py --approved` for the build number and `ship_commit` for its commit (`build/N`, or the bump commit for 10001–10022). Two names because the platforms are approved at different builds — iOS 1.1.2 at 10012, macOS 1.1.2 not yet submitted. `submit_build.py` runs it for each version on the store it steps past, and a person can run it once Apple approves. It never moves a tag: one already on the right commit is kept, one on a different commit stops the run.
   - `vX.Y.Z` — historical version/release tags only. New App Store deliveries do not write them.
   - `suggest_next_version` reads all three version families, so a version approved on the store under `ios/` is not offered again. **Tags have to be fetched wherever they are read** — a TeamCity checkout carries none — and `next_build_number`, `submit_build.py`, `testflight_distribute.py` and `tag_approved.py` each fetch before asking.
-  - **`suggest_next_version` opens the *next* train, and nothing ships with it.** It takes the highest version anything claims — tags or `MARKETING_VERSION` — and steps past it, which is the version to open once a train has closed. Until 2026-09-10 `version_to_ship` chose between it and the project's own version for `ship.sh` and `ci-publish.sh`; now nothing that archives chooses a version at all. `submit_build.py` ships the committed version or refuses a closed train, and names `open-version.sh` with this function's answer.
+  - **`suggest_next_version` opens the *next* train, and nothing ships with it.** It takes the highest version anything claims — tags or `MARKETING_VERSION` — and steps past it, which is the version to open once a train has closed. Until 2026-09-10 `version_to_ship` chose between it and the project's own version for `ship.sh` and `ci-publish.sh`, and committed the choice; from then until 2026-12-01 nothing that archived chose a version. Now `submit_build.py: shipping_version` chooses from App Store Connect alone — the committed version, or the next patch past each one Apple released on that platform — and stamps it without a commit, so the archived commit is still the verified one.
 
 - **The cost of the bands is that the newest build looks missing in TestFlight.** TestFlight orders builds by number within a version train, so a `10000`-band build outranks every Xcode Cloud build in that train permanently. Observed 2026-08-17: iOS 1.1.1 read `[10002, 18, 17, … 1]` with `10002` uploaded 12 August and `18` uploaded 16 August — the newest build four days newer and nineteenth in the list. macOS 1.1.1 was the same shape. Nothing is broken and testers can install the newest build; it just is not where anyone looks for it.
 

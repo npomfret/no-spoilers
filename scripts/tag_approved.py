@@ -20,8 +20,10 @@ different builds — iOS 1.1.2 at 10012, macOS 1.1.2 not yet submitted — and o
 tag cannot point at both. Bare version tags are historical release records;
 new App Store approvals use the platform-prefixed names.
 
-A person runs this for either platform once Apple approves; until 2026-09-06
-`ci-publish-ios.sh` ran it for iOS when it found a train closed. Idempotent:
+`submit_build.py` runs it, since 2026-12-01, for each version on the store
+that it steps past, and a person can run it for either platform once Apple
+approves; until 2026-09-06 `ci-publish-ios.sh` ran it for iOS when it found a
+train closed. Idempotent:
 a tag already on the right commit is reported and left alone. A tag on a
 *different* commit is a contradiction and stops the run rather than being
 moved — a tag that moves is a tag nobody can trust, and nothing here has the

@@ -24,8 +24,9 @@ user-invocable: true
    - Handing an uploaded build to testers, or recovering a delivery `Ship` could not finish:
      `scripts/testflight_distribute.py --platform <p> --build N --apply`, with N from the run's record
    - App Store listing copy or version metadata: edit `listing/<platform>/*.txt`, then `scripts/appstore_listing.py --platform <p> --apply`
-   - Opening a new marketing version: `scripts/open-version.sh X.Y.Z`, which commits and pushes
-     `open vX.Y.Z`; nothing that archives changes the version
+   - Moving the committed marketing version (a deliberate jump such as 1.2.0): `scripts/open-version.sh X.Y.Z`,
+     which commits and pushes `open vX.Y.Z`. `Ship` steps past a released version by itself
+     (`submit_build.py: shipping_version`), stamping the next patch without a commit
    - Recording an approval: `scripts/tag_approved.py PLATFORM VERSION --apply` writes
      `ios/vX.Y.Z` or `macos/vX.Y.Z` on the approved build's commit, run by a person for either
      platform once Apple approves. Never move a version tag by hand; historical bare `vX.Y.Z`

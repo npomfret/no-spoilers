@@ -18,13 +18,14 @@ One run, in order:
    because `xcodebuild archive` builds the tree, not the commit; a commit
    `origin/main` does not contain is refused because the `build/N` tag has to
    mark something everyone can reach.
-2. **Refuse a closed train.** Once Apple has approved a version
-   every further upload of it is refused after the archive, so the refusal
-   comes first and names the commands that open the next one. **This never
-   commits, rebases or pushes a branch.** A version is opened by a commit that
-   is verified and shipped like any other, so the archive is always the
-   commit that was verified — even when `main` has moved on while `Ship` sat in
-   the queue, which is the ordinary case on TeamCity.
+2. **Choose the version: step past a closed train.** Once Apple has approved
+   a version every further upload of it is refused after the archive, so this
+   asks first, and ships the next patch version Apple still takes builds of
+   when the committed one is closed (`shipping_version`). The version is
+   stamped on the archive's command line, never committed. **This never
+   commits, rebases or pushes a branch**, so the archive is always the commit
+   that was verified — even when `main` has moved on while `Ship` sat in the
+   queue, which is the ordinary case on TeamCity.
 3. **Run `scripts/verify-core-tests.sh`**, unless `--tested` says the caller
    already verified this exact commit. `Ship` passes it: it has a snapshot
    dependency on `Verify` at the same revision. Never pass it by hand.
@@ -37,9 +38,8 @@ One run, in order:
    and origin is read back, because identical tag objects both push — see
    `claim`. A reserved number that never reaches Apple is harmless; an upload
    nothing records is not.
-5. **Archive** with `CURRENT_PROJECT_VERSION=N`,
-   check every bundle in the archive reads that number and the project's
-   version, then export and upload in one authenticated `-exportArchive`.
+5. **Archive** with `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION=N`,
+   check every bundle in the archive reads that version and number, then export and upload in one authenticated `-exportArchive`.
    `manageAppVersionAndBuildNumber` is false, or Xcode renumbers the build on
    the way out and the number chosen against Apple's record is thrown away.
 6. **Wait for Apple to process it**, bounded, and then **deliver exactly that
@@ -97,6 +97,7 @@ import threading
 import time
 import traceback
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -129,6 +130,9 @@ MAC_SIGNING = {
 }
 
 VERSION_HELPER_LIMIT = 300.0
+# `tag_approved.py`: two App Store Connect reads, a tag fetch and a push. Not measured; the same
+# order of work as `next_build_number` under `VERSION_HELPER_LIMIT`, so the same bound.
+APPROVAL_LIMIT = 300.0
 GATE_LIMIT = 1800.0
 ARCHIVE_LIMIT = 2400.0
 EXPORT_LIMIT = 2400.0
@@ -142,8 +146,8 @@ INGEST_DOUBT = 900.0
 EXPECTED_WAIT = "FunMax measures six to fifteen minutes on the same team, and forty-five has happened"
 
 # Everything a delivering run does outside the bounded steps: `ci-publish.sh`'s
-# preflight, the fetch, the train reads, up to three reservations at
-# `version_helper`'s five minutes each, and each wait's last poll running past
+# preflight, the fetch, the train reads, recording an approval (ordinarily one, at
+# `APPROVAL_LIMIT`), up to three reservations at `version_helper`'s five minutes each, and each wait's last poll running past
 # its ceiling. Not measured, and generous on purpose: being short here is how
 # TeamCity, rather than this script, ends a run.
 OUTSIDE_THE_STEPS = 1800.0
@@ -153,6 +157,8 @@ OUTSIDE_THE_STEPS = 1800.0
 RECORD_MARGIN = 900.0
 
 RESERVE_ATTEMPTS = 3
+# Closed versions `shipping_version` steps past before it stops. One is the ordinary case.
+VERSION_STEPS = 10
 RESERVED_BY = (
     "Reserved by scripts/submit_build.py before archiving this commit. The number is spent "
     "whether or not an upload follows; the run's record says what reached Apple."
@@ -253,13 +259,71 @@ def authentication() -> list[str]:
     ]
 
 
-def archive_command(platform: str, number: int, archive: Path, derived: Path) -> list[str]:
-    """Release, the device slice, and the build number from the command line.
+def next_patch(version: str) -> str:
+    """`1.1.7` → `1.1.8`."""
+    major, minor, patch = (int(part) for part in version.split("."))
+    return f"{major}.{minor}.{patch + 1}"
 
-    The number reaches every target through `CURRENT_PROJECT_VERSION` and
-    nothing is written to the project. The marketing version is deliberately
-    not passed: the committed project is what was verified, and overriding it
-    here would archive a version no commit holds.
+
+def shipping_version(committed: str, closed: Callable[[str], str | None]) -> tuple[str, list[tuple[str, str]]]:
+    """The version this run ships, and each closed version it stepped past with its state.
+
+    **The committed version while Apple still takes builds of it, otherwise the
+    next patch that it does.** Pressing `Ship` after a release used to stop
+    here and hand a person two commands (`ShipIos #5`, 2026-12-01), and nothing
+    that had landed since could reach a tester until someone ran them. Every
+    run already gets a new build number; the version only has to move once
+    Apple has approved the one the project holds, and moving it on every run
+    would send each build back through external TestFlight review.
+
+    `closed` is `appstore_status.closed_train` for this platform. Bounded: a run
+    of closed versions this long is a record to look at, not one to walk.
+    """
+    version = committed
+    passed: list[tuple[str, str]] = []
+    for _ in range(VERSION_STEPS):
+        state = closed(version)
+        if state is None:
+            return version, passed
+        passed.append((version, state))
+        version = next_patch(version)
+    stepped = ", ".join(f"{closed_version} {state}" for closed_version, state in passed)
+    raise SystemExit(
+        f"{VERSION_STEPS} versions from {committed} are all closed to new builds ({stepped}). "
+        f"Nothing was built. Open a version past them with scripts/open-version.sh."
+    )
+
+
+def approval_commands(platform: str, passed: list[tuple[str, str]], push: bool) -> list[list[str]]:
+    """`tag_approved.py` for each version stepped past that is on the store.
+
+    **Recording the approval is part of stepping past it.** Until 2026-12-01 the
+    closed-train refusal was what named `tag_approved.py`, so once `Ship` stopped
+    refusing nothing would have written `ios/vX.Y.Z` and `macos/vX.Y.Z` again —
+    and those tags are what `suggest_next_version` and `open-version.sh` read to
+    avoid a version already on the store. It is idempotent and never moves a tag;
+    a tag on another commit stops the run before anything is reserved, because
+    that is a contradiction in the record, not something to build over.
+
+    A version approved but not yet released is skipped: it has given nobody
+    anything, and a later run tags it once it is on the store. Without `push` the
+    tool only says what it would do, as on a dry run or `--archive-only`.
+    """
+    return [
+        [sys.executable, str(SCRIPTS / "tag_approved.py"), platform, closed_version, *(["--apply"] if push else [])]
+        for closed_version, state in passed
+        if state in asc.SHIPPED
+    ]
+
+
+def archive_command(platform: str, version: str, number: int, archive: Path, derived: Path) -> list[str]:
+    """Release, the device slice, and the version and build number from the command line.
+
+    Both reach every target, the widget extension included, through
+    `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, and nothing is written to
+    the project, so the archive is still the commit that was verified. The
+    version is `shipping_version`'s answer, which is the committed one unless
+    Apple has closed it; the `build/N` tag records which.
     """
     shape = PLATFORMS[platform]
     return [
@@ -272,6 +336,7 @@ def archive_command(platform: str, number: int, archive: Path, derived: Path) ->
         "-derivedDataPath", str(derived),
         "-allowProvisioningUpdates",
         *authentication(),
+        f"MARKETING_VERSION={version}",
         f"CURRENT_PROJECT_VERSION={number}",
     ]
 
@@ -648,7 +713,7 @@ def ship_platform(platform: str, version: str, number: int, work: Path, entry: d
         # `--archive-only` run reuses its number, so an earlier one is removed first.
         results = work / "archive.xcresult"
         shutil.rmtree(results, ignore_errors=True)
-        archiving = archive_command(platform, number, archive, derived) + ["-resultBundlePath", str(results)]
+        archiving = archive_command(platform, version, number, archive, derived) +["-resultBundlePath", str(results)]
         if step(archiving, ARCHIVE_LIMIT, work / "xcodebuild-archive.log"):
             return failed("archive", "xcodebuild archive failed; its own output above says why")
 
@@ -751,23 +816,26 @@ def run(platform: str, apply: bool, tested: bool, archive_only: bool) -> int:
         print(blocked, file=sys.stderr)
         return 1
     sha = shipped_commit()
-    version = version_helper("current_marketing_version")
+    committed = version_helper("current_marketing_version")
 
     client = asc.Client()
     app_id = asc.find_app(client.get)["id"]
+    flag = asc.PLATFORM_FLAGS[platform]
+    version, passed = shipping_version(committed, lambda asked: asc.closed_train(client.get, app_id, flag, asked))
+    for closed_version, state in passed:
+        print(f"{platform} {closed_version} is {state}, so Apple takes no more builds of it")
     subject = distribute.git("log", "-1", "--format=%s", sha).strip()
     print(f"{platform} {version} from {sha[:12]} {subject}")
 
-    state = asc.closed_train(client.get, app_id, asc.PLATFORM_FLAGS[platform], version)
-    if state is not None:
-        print(
-            f"{platform} {version} is closed to new builds: it is {state}. Nothing was built.\n"
-            "  Record the approval and open the next version; that commit then ships like any other:\n"
-            f"    scripts/tag_approved.py {platform} {version} --apply\n"
-            f"    scripts/open-version.sh {version_helper('suggest_next_version')}",
-            file=sys.stderr,
-        )
-        return 1
+    for command in approval_commands(platform, passed, push=apply and not archive_only):
+        try:
+            recorded = subprocess.run(command, cwd=REPO, timeout=APPROVAL_LIMIT).returncode
+        except subprocess.TimeoutExpired:
+            print(f"{' '.join(command[1:])} ran past {APPROVAL_LIMIT:.0f} seconds; nothing was built", file=sys.stderr)
+            return 1
+        if recorded:
+            print(f"{' '.join(command[1:])} failed, above, so nothing was built", file=sys.stderr)
+            return 1
 
     if not apply:
         print(dry_run_plan(platform, version_helper("next_build_number"), tested, archive_only))
@@ -805,6 +873,7 @@ def run(platform: str, apply: bool, tested: bool, archive_only: bool) -> int:
         "commit": sha,
         "platform": platform,
         "version": version,
+        "committed_version": committed,
         "build": number,
         "reserved": None if archive_only else f"build/{number}",
         "mode": "archive-only" if archive_only else "deliver",
@@ -874,18 +943,46 @@ def selftest() -> int:
         failures.append(f"the macOS export does not name its profile and both certificates: {mac}")
 
     archive = Path("/archives/x.xcarchive")
-    command = archive_command("ios", 10025, archive, Path("/derived"))
+    command = archive_command("ios", "1.1.8", 10025, archive, Path("/derived"))
     if "CURRENT_PROJECT_VERSION=10025" not in command:
         failures.append("the build number does not reach xcodebuild")
     if command[command.index("-configuration") + 1] != "Release":
         failures.append("the archive is not a Release build")
-    if any(part.startswith("MARKETING_VERSION") for part in command):
-        failures.append("the archive overrides the version the verified commit holds")
+    if [part for part in command if part.startswith("MARKETING_VERSION")] != ["MARKETING_VERSION=1.1.8"]:
+        failures.append("the chosen version does not reach xcodebuild, exactly once")
+
+    # The version: the committed one while it is open, the next open patch once Apple has
+    # released it, and a stop rather than an endless walk.
+    def released(*versions: str):
+        return lambda asked: "READY_FOR_SALE" if asked in versions else None
+
+    for committed, closed, wanted in (
+        ("1.1.7", released(), ("1.1.7", [])),
+        ("1.1.7", released("1.1.7"), ("1.1.8", [("1.1.7", "READY_FOR_SALE")])),
+        ("1.1.7", released("1.1.7", "1.1.8"), ("1.1.9", [("1.1.7", "READY_FOR_SALE"), ("1.1.8", "READY_FOR_SALE")])),
+        ("1.1.9", released("1.1.7", "1.1.8"), ("1.1.9", [])),
+        ("1.2.9", released("1.2.9"), ("1.2.10", [("1.2.9", "READY_FOR_SALE")])),
+    ):
+        chosen = shipping_version(committed, closed)
+        if chosen != wanted:
+            failures.append(f"from {committed} the run chose {chosen}, not {wanted}")
+    stepped = [("1.1.6", "REPLACED_WITH_NEW_VERSION"), ("1.1.7", "PENDING_DEVELOPER_RELEASE")]
+    tagging = approval_commands("ios", stepped, push=True)
+    if [command[2:] for command in tagging] != [["ios", "1.1.6", "--apply"]]:
+        failures.append(f"approvals were not recorded for exactly the versions on the store: {tagging}")
+    if any("--apply" in command for command in approval_commands("ios", stepped, push=False)):
+        failures.append("a dry run or archive-only run would push an approval tag")
+    try:
+        shipping_version("1.1.7", lambda _: "READY_FOR_SALE")
+        failures.append("an endless run of closed versions was walked rather than stopped")
+    except SystemExit as stopped:
+        if "open-version.sh" not in str(stopped):
+            failures.append(f"a run of closed versions stopped without naming the way out: {stopped}")
     if "-allowProvisioningUpdates" not in command or str(asc.key_path(ADMIN_KEY_ID)) not in command:
         failures.append("the archive cannot authenticate its signing with the App Manager key")
     if command[command.index("-destination") + 1] != "generic/platform=iOS":
         failures.append("the iOS archive is not confined to the device slice")
-    if archive_command("macos", 1, archive, Path("/d"))[command.index("-scheme") + 1] != "NoSpoilers":
+    if archive_command("macos", "1.1.8", 1, archive, Path("/d"))[command.index("-scheme") + 1] != "NoSpoilers":
         failures.append("the macOS archive does not build the NoSpoilers scheme")
 
     if not tooling_environment()["PATH"].startswith("/usr/bin:"):
@@ -1193,7 +1290,7 @@ def selftest() -> int:
 
     for failure in failures:
         print(f"  FAIL {failure}", file=sys.stderr)
-    print(f"submit_build selftest: 56 cases, {len(failures)} failure(s)")
+    print(f"submit_build selftest: 64 cases, {len(failures)} failure(s)")
     return 1 if failures else 0
 
 

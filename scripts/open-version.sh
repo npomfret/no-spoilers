@@ -3,18 +3,18 @@ set -euo pipefail
 
 # Open a marketing version: set MARKETING_VERSION, commit `open vX.Y.Z`, push.
 #
-# **The one way the version changes, since 2026-09-10.** Apple takes builds of a
-# version until it approves one, and then refuses every further upload of it
-# after the archive. `scripts/submit_build.py` checks that first, refuses a
-# closed train, and names this command — it never opens a version itself,
-# because a version changed by the thing that archives is an archive of a
-# commit nothing verified. Opened here, the change is an ordinary commit:
-# TeamCity verifies it like any other, and it ships when `Ship` is pressed.
+# **The one way the committed version changes, since 2026-09-10.** Apple takes
+# builds of a version until it approves one, and then refuses every further
+# upload of it. `scripts/submit_build.py` steps past a closed version by
+# itself, stamping the next patch on the archive without a commit, so this is
+# for a deliberate jump (1.2.0) or to bring the committed floor up to what
+# shipped. It never commits from the thing that archives, because that would
+# archive a commit nothing verified. Opened here, the change is an ordinary
+# commit: TeamCity verifies it like any other, and it ships when `Ship` is pressed.
 #
 # **The version only moves forward.** A lower or equal version, or one any
 # version tag already claims, is refused: `release.sh` used to set whatever it
-# was given, and an older version on `main` is a project that silently builds
-# a closed train.
+# was given, and a version tag means that version already reached the store.
 #
 # Refuses a dirty tree and a checkout that is not exactly `origin/main`, so the
 # commit carries this one change and the push cannot need a rebase. A rejected

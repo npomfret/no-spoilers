@@ -172,6 +172,12 @@ WAITING = {
 # as whether the app has. See `first` below.
 SHIPPED = {"READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE"}
 
+# States in which a version takes no more builds: on the store, and also approved but not yet
+# released. Apple closes a train at approval, not at release: once 1.1.3 was approved on
+# 2026-09-07 every further upload of it was refused (`ITMS-90186`, `ITMS-90062`, which asks for a
+# version above "the previously approved version").
+CLOSED = SHIPPED | {"PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE"}
+
 # The listing fields App Store Connect will not accept a submission without,
 # under the names this report prints. Everything else is reported and never
 # chased: a marketing URL is a decision, not an omission.
@@ -646,16 +652,19 @@ def next_build(
     raise AssertionError("NEXT_BUILD_ATTEMPTS is not positive")
 
 
-def store_version(get: "Callable[[str], dict]", app_id: str, platform: str, version: str) -> dict | None:
-    """This marketing version's store record on this platform once it has reached the store, else None.
+def store_version(
+    get: "Callable[[str], dict]", app_id: str, platform: str, version: str, states: set[str]
+) -> dict | None:
+    """This marketing version's store record on this platform once it is in one of `states`, else None.
 
     Two questions share this read. `closed_train` asks whether the version is
     still taking builds; `approved_build` asks which build the users got. Both
     are properties of the `appStoreVersions` record, not of the builds in the
-    train, which is why `train_builds` cannot answer either. `SHIPPED` is the
-    set of states that mean the version reached the store; a version still in
-    review or preparing for submission keeps taking builds and has given
-    nobody anything yet.
+    train, which is why `train_builds` cannot answer either. They ask about
+    different states: `CLOSED` for the first, which includes approved but not
+    yet released, and `SHIPPED` for the second, since only a version on the
+    store has given anybody anything. A version still in review or preparing
+    for submission keeps taking builds.
 
     The server filters by platform and version string, and the answer is
     filtered again here: a version shipped on the *other* platform only is
@@ -679,7 +688,7 @@ def store_version(get: "Callable[[str], dict]", app_id: str, platform: str, vers
         attributes = record["attributes"]
         if attributes.get("platform") != platform or attributes.get("versionString") != version:
             continue
-        if attributes.get("appStoreState") not in SHIPPED:
+        if attributes.get("appStoreState") not in states:
             continue
         linked = ((record.get("relationships") or {}).get("build") or {}).get("data")
         return {
@@ -694,14 +703,14 @@ def closed_train(get: "Callable[[str], dict]", app_id: str, platform: str, versi
 
     The other half of the question `train_builds` answers. **A free build number
     in an approved version does not fail the build either.** Once a version is
-    on the store its train is closed, and `altool` refuses the package with
+    approved its train is closed (`CLOSED`), and `altool` refuses the package with
     `90186 Invalid Pre-Release Train` — after the tests, the archive and the
     export. Publish iOS builds 18, 19 and 20 on 2026-09-05 each learned this
     the expensive way, shipping 1.1.2 the day after 1.1.2 was approved, and
     left three bump commits on `main` for builds Apple never saw.
     """
-    shipped = store_version(get, app_id, platform, version)
-    return shipped["state"] if shipped else None
+    closed = store_version(get, app_id, platform, version, CLOSED)
+    return closed["state"] if closed else None
 
 
 def approved_build(get: "Callable[[str], dict]", app_id: str, platform: str, version: str) -> str | None:
@@ -718,7 +727,7 @@ def approved_build(get: "Callable[[str], dict]", app_id: str, platform: str, ver
     absence — nothing reaches the store without one — so it stops here rather
     than reporting the version as unshipped.
     """
-    shipped = store_version(get, app_id, platform, version)
+    shipped = store_version(get, app_id, platform, version, SHIPPED)
     if shipped is None:
         return None
     if shipped["build"] is None:
@@ -1910,6 +1919,15 @@ def _selftest() -> int:
         failures.append("closed_train reopened a version a newer one replaced")
     if closed_train(lambda _: _store(("IOS", "1.1.3", "PREPARE_FOR_SUBMISSION")), "123", "IOS", "1.1.3") is not None:
         failures.append("closed_train closed a version that is still taking builds")
+    if closed_train(lambda _: _store(("IOS", "1.1.3", "WAITING_FOR_REVIEW")), "123", "IOS", "1.1.3") is not None:
+        failures.append("closed_train closed a version still in review, which still takes builds")
+    # Approved and not yet released: Apple already refuses uploads of it.
+    for pending in ("PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE"):
+        if closed_train(lambda _: _store(("IOS", "1.1.3", pending)), "123", "IOS", "1.1.3") != pending:
+            failures.append(f"closed_train left a {pending} version open to uploads Apple refuses")
+    # And `approved_build`, asking the other question, does not count it as on the store.
+    if approved_build(lambda _: _store(("IOS", "1.1.3", "PENDING_DEVELOPER_RELEASE")), "123", "IOS", "1.1.3") is not None:
+        failures.append("approved_build counted an approved, unreleased version as on the store")
     if closed_train(lambda _: _store(), "123", "IOS", "1.1.3") is not None:
         failures.append("closed_train closed a version App Store Connect has never heard of")
     # Shipped on the Mac only: the iOS train of the same number is open.
@@ -2348,7 +2366,7 @@ def _selftest() -> int:
 
     for failure in failures:
         print(f"  FAIL {failure}", file=sys.stderr)
-    print(f"appstore_status selftest: 124 cases, {len(failures)} failure(s)")
+    print(f"appstore_status selftest: 129 cases, {len(failures)} failure(s)")
     return 1 if failures else 0
 
 

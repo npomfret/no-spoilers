@@ -8,7 +8,8 @@
 # `build/N` reserves an archive number; `ios/vX.Y.Z` and `macos/vX.Y.Z`
 # identify the builds Apple approved. Bare `vX.Y.Z` tags are retained history.
 # All version families remain inputs so an already-used version is not offered
-# again. A version is opened by open-version.sh, never by an archive operation.
+# again. The committed version is moved by open-version.sh, never by an archive
+# operation; submit_build.py ships past a released one without committing.
 
 pbxproj_path() {
   local PBXPROJ
@@ -96,8 +97,9 @@ suggest_next_version() {
 # There is no `version_to_ship` here any more. It chose the version a ship
 # carried — the project's own while its train was open, the next one once Apple
 # had closed it — for `ship.sh` and `ci-publish.sh`, and both stopped choosing on
-# 2026-09-10: `submit_build.py` refuses a closed train, and `open-version.sh`
-# opens the next version as a commit. Nothing that archives picks a version.
+# 2026-09-10. Since 2026-12-01 `submit_build.py: shipping_version` makes that
+# choice again, from App Store Connect alone, and stamps it on the archive's
+# command line without committing it; `open-version.sh` moves the committed floor.
 
 # ── The next build number ───────────────────────────────────────────────────
 #
