@@ -18,5 +18,8 @@ identity/stamp validator, preserving artifact paths. The current Apple state
 field is normalized consistently for selection and approval tags; approval
 recording shares its existing bounded phase. Canonical policy, projection and
 catalogue checks passed 46 serial cases in agent-standards. Independent source
-and generated-delivery review is clean. Native bootstrap/discovery remains after
-landing, because the supported runtime reads hooks from the primary checkout.
+and generated-delivery review is clean. Implementation 6bd2707 is on main and
+pushed. Machine bootstrap succeeded; native Codex discovered the skill and
+trusted unchanged hook commands. A cold Claude session successfully invoked
+`apple-shipping:apple-shipping` and returned the committed-floor rule, using
+only the Skill tool. Final sync check passes. No new build was uploaded.
