@@ -10,8 +10,7 @@ import SwiftUI
 
 enum Strings {
     enum Popover {
-        static let offSeason: LocalizedStringKey    = "Off season"
-        static let noSessions: LocalizedStringKey   = "No upcoming sessions found"
+        static let unavailableBody: LocalizedStringKey = "Check your connection, then open this menu again to retry."
         static let website: LocalizedStringKey      = "Website"
         static let about: LocalizedStringKey        = "About"
         static let settings: LocalizedStringKey     = "Settings"

@@ -314,7 +314,10 @@ The Mac and iPhone schedules show countdown and local date/time together,
 separated by a middle dot, when both fit the detail's proposed width; the date
 names the day as an ordinal ("4th December at 09:30"). The iPhone weekend
 pager's page dots sit in their own row below the pager, never over a page's
-scrolling content. Compact details use
+scrolling content. The macOS popover steps between weekends with previous/next
+chevrons in its chrome row and offers "Current" once stepped away
+(`WeekendNavigation.swift`); both apps open on `RaceWeekendResolver.homeWeekend`
+and tease the next round only while the shown weekend has sessions to run. Compact details use
 `departureBoardFlip` (0.4s ease-in-out) and
 `departureBoardCycle` (5s holds, 0.5s between rows). `NoSpoilersDepartureBoardText`
 turns its two text faces around their horizontal centre without changing their

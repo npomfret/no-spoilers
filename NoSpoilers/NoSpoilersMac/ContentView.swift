@@ -38,6 +38,10 @@ struct WeekendPopoverView: View {
     @State private var now: Date
     @State private var decorationVisible = false
     @State private var footerRowsHeight: CGFloat = 0
+    /// The weekend the user stepped to. Nil follows the current weekend. This view is built afresh
+    /// each time the popover opens and on the way back from About or Settings, so each of those
+    /// starts on the current weekend again.
+    @State private var selectedRound: Int?
 
     init(store: ScheduleStore, clock: @escaping () -> Date, timeZone: TimeZone,
          decorationConfiguration: DecemberDecoration.Configuration,
@@ -61,18 +65,14 @@ struct WeekendPopoverView: View {
 
     var body: some View {
         let now = self.now
-        let displayWeekend: RaceWeekend? = {
-            if let previous = recentlyFinishedWeekend(at: now),
-               now.timeIntervalSince(RaceWeekendResolver.effectiveEndDate(of: previous, confirmedEndDates: store.confirmedEndDates)) < 24 * 3600 {
-                return previous
-            }
-            return RaceWeekendResolver.firstActiveWeekend(in: store.weekends, at: now, confirmedEndDates: store.confirmedEndDates)
-        }()
+        let homeWeekend = RaceWeekendResolver.homeWeekend(in: store.weekends, at: now, confirmedEndDates: store.confirmedEndDates)
+        // A round a refresh dropped falls back to the current weekend rather than to nothing.
+        let displayWeekend = selectedRound.flatMap { round in store.weekends.first { $0.round == round } } ?? homeWeekend
 
         VStack(spacing: 0) {
             Group {
                 if let weekend = displayWeekend {
-                    weekendView(weekend, now: now)
+                    weekendView(weekend, home: homeWeekend, now: now)
                 } else {
                     noDataView
                 }
@@ -156,19 +156,12 @@ struct WeekendPopoverView: View {
         }
     }
 
-    private func recentlyFinishedWeekend(at now: Date) -> RaceWeekend? {
-        store.weekends
-            .sorted { $0.round < $1.round }
-            .last {
-                !$0.allSessions.isEmpty &&
-                RaceWeekendResolver.firstNonFinishedSession(in: $0, at: now, confirmedEndDates: store.confirmedEndDates) == nil
-            }
-    }
-
-    private func weekendView(_ weekend: RaceWeekend, now: Date) -> some View {
-        let nextWeekend = RaceWeekendResolver.nextWeekend(after: weekend, in: store.weekends)
+    private func weekendView(_ weekend: RaceWeekend, home: RaceWeekend?, now: Date) -> some View {
+        let nextWeekend = RaceWeekendResolver.nextUpWeekend(
+            after: weekend, in: store.weekends, at: now, confirmedEndDates: store.confirmedEndDates
+        )
         return VStack(spacing: 0) {
-            header(weekend)
+            header(weekend, home: home)
             Divider()
             sessionList(weekend, now: now)
             if let next = nextWeekend {
@@ -178,20 +171,37 @@ struct WeekendPopoverView: View {
         }
     }
 
-    private func header(_ weekend: RaceWeekend) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.sm) {
-            // Row 1: logo · GP name (centered) · flag
-            HStack(alignment: .center, spacing: Theme.Header.contentSpacing(.macPopover)) {
+    private func header(_ weekend: RaceWeekend, home: RaceWeekend?) -> some View {
+        let previous = RaceWeekendResolver.previousWeekend(before: weekend, in: store.weekends)
+        let next = RaceWeekendResolver.nextWeekend(after: weekend, in: store.weekends)
+        return VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            // Row 1, the chrome row as on iPhone: the app's mark on the left, moving between
+            // weekends on the right. "Current" only appears once you have stepped away.
+            HStack(alignment: .center, spacing: Theme.Space.md) {
                 NoSpoilersWordmark(size: .medium, decemberNight: isDecemberNight)
                 Spacer()
+                if let home, home.round != weekend.round {
+                    NoSpoilersCurrentWeekendButton(decemberNight: isDecemberNight) { selectedRound = nil }
+                }
+                NoSpoilersWeekendStepButton(.previous, decemberNight: isDecemberNight) {
+                    selectedRound = previous?.round
+                }
+                .disabled(previous == nil)
+                NoSpoilersWeekendStepButton(.next, decemberNight: isDecemberNight) {
+                    selectedRound = next?.round
+                }
+                .disabled(next == nil)
+            }
+            // Row 2: GP name · flag, centred
+            HStack(alignment: .center, spacing: Theme.Header.contentSpacing(.macPopover)) {
                 Text(weekend.grandPrixName)
                     .font(Theme.Typography.weekendTitle(.macPopover))
                     .foregroundStyle(Theme.Palette.textPrimary(decemberNight: isDecemberNight))
                     .multilineTextAlignment(.center)
-                Spacer()
                 FlagImage(countryCode: weekend.countryCode, height: Theme.Header.flagHeight(.macPopover))
             }
-            // Row 2: round pill · location · date range
+            .frame(maxWidth: .infinity)
+            // Row 3: round pill · location · date range
             NoSpoilersWeekendMeta(
                 canvas: .macPopover,
                 round: weekend.round,
@@ -346,8 +356,9 @@ struct WeekendPopoverView: View {
 
     private var noDataView: some View {
         NoSpoilersMessageCard(
-            title: Text(Strings.Popover.offSeason),
-            bodyText: Text(Strings.Popover.noSessions),
+            // Reached only with no schedule at all: every season has a weekend to show otherwise.
+            title: Text(NoSpoilersCore.Strings.Schedule.unavailableTitle),
+            bodyText: Text(Strings.Popover.unavailableBody),
             canvas: .macPopover,
             decemberNight: isDecemberNight
         )

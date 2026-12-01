@@ -36,6 +36,57 @@ public enum RaceWeekendResolver {
         sorted(weekends).first { $0.round > weekend.round }
     }
 
+    /// The round to tease as "next up" below a weekend: only while that weekend still has a
+    /// session to run. Once it is over — or when browsing back to an old round — the teaser would
+    /// count down to a date that has already passed.
+    public static func nextUpWeekend(
+        after weekend: RaceWeekend,
+        in weekends: [RaceWeekend],
+        at now: Date,
+        confirmedEndDates: [String: Date]
+    ) -> RaceWeekend? {
+        guard firstNonFinishedSession(in: weekend, at: now, confirmedEndDates: confirmedEndDates) != nil else {
+            return nil
+        }
+        return nextWeekend(after: weekend, in: weekends)
+    }
+
+    public static func previousWeekend(before weekend: RaceWeekend, in weekends: [RaceWeekend]) -> RaceWeekend? {
+        sorted(weekends).last { $0.round < weekend.round }
+    }
+
+    /// The weekend an app opens on, and returns to from "Current": a live weekend, else one that
+    /// finished in the last day, else the next with a session still to start, else the last one.
+    /// Nil only when there are no weekends.
+    ///
+    /// The iPhone pager and the macOS popover each had their own version of this rule, and they
+    /// disagreed out of season: the popover showed an "Off season" card with nothing to browse.
+    public static func homeWeekend(
+        in weekends: [RaceWeekend],
+        at now: Date,
+        confirmedEndDates: [String: Date]
+    ) -> RaceWeekend? {
+        let ordered = sorted(weekends)
+        let live = ordered.first { weekend in
+            let sessions = weekend.allSessions
+            return sessions.indices.contains { index in
+                let status = status(for: sessions, index: index, at: now, confirmedEndDates: confirmedEndDates)
+                return status == .inProgress
+                    || (status == .unconfirmed && now < archiveDate(of: weekend, confirmedEndDates: confirmedEndDates))
+            }
+        }
+        if let live { return live }
+        if let finished = ordered.last(where: {
+            !$0.allSessions.isEmpty && firstNonFinishedSession(in: $0, at: now, confirmedEndDates: confirmedEndDates) == nil
+        }), now.timeIntervalSince(effectiveEndDate(of: finished, confirmedEndDates: confirmedEndDates)) < 24 * 3600 {
+            return finished
+        }
+        if let upcoming = ordered.first(where: { $0.allSessions.contains { $0.startsAt > now } }) {
+            return upcoming
+        }
+        return ordered.last
+    }
+
     /// When a weekend is over: the effective end of its last session.
     ///
     /// Both apps carried their own verbatim copy of this, each returning `.distantPast` for a

@@ -59,20 +59,9 @@ struct ContentView: View {
                 // screen was reported for — there is no other route back to the weekend that
                 // matters. Only shown when you have actually navigated away from it.
                 if let currentIndex = currentWeekendIndex, currentIndex != selectedWeekendIndex {
-                    Button {
+                    NoSpoilersCurrentWeekendButton(decemberNight: isDecemberNight) {
                         selectedWeekendIndex = currentIndex
-                    } label: {
-                        HStack(spacing: Theme.Space.xs) {
-                            Image(systemName: Theme.Icon.currentWeekend)
-                                .font(.caption2)
-                            Text(Strings.Navigation.currentWeekend)
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(Theme.Palette.textSecondary(decemberNight: isDecemberNight))
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Strings.Navigation.jumpToCurrentWeekend)
                 }
                 // Settings beside About rather than inside it, as the macOS popover has them.
                 Button {
@@ -262,9 +251,9 @@ struct ContentView: View {
     /// shrank — a shorter season, or a cache that loaded fewer weekends than the network did —
     /// `selectedWeekendIndex` could name a page no `.tag` matched, leaving the pager on nothing.
     private func homeSelectionIfNeeded() {
-        guard !sortedWeekends.isEmpty else { return }
+        guard let home = currentWeekendIndex else { return }
         if !weekendsLoaded {
-            selectedWeekendIndex = initialWeekendIndex()
+            selectedWeekendIndex = home
             weekendsLoaded = true
             return
         }
@@ -294,10 +283,13 @@ struct ContentView: View {
         store.weekends.sorted { $0.round < $1.round }
     }
 
-    /// The page the app would open on right now — live weekend, else one that finished in the last
-    /// day, else the next one up. Nil when there is nothing to show.
+    /// The page the app would open on right now (`RaceWeekendResolver.homeWeekend`). Nil when there
+    /// is nothing to show.
     private var currentWeekendIndex: Int? {
-        sortedWeekends.isEmpty ? nil : initialWeekendIndex()
+        guard let home = RaceWeekendResolver.homeWeekend(
+            in: store.weekends, at: now, confirmedEndDates: store.confirmedEndDates
+        ) else { return nil }
+        return sortedWeekends.firstIndex { $0.round == home.round }
     }
 
     /// Wall-clock minute a date falls in. Used to decide whether republishing `now` could change
@@ -316,7 +308,9 @@ struct ContentView: View {
 
     private func weekendView(_ weekend: RaceWeekend, animateTimings: Bool) -> some View {
         let sessions = weekend.allSessions
-        let nextWeekend = RaceWeekendResolver.nextWeekend(after: weekend, in: store.weekends)
+        let nextWeekend = RaceWeekendResolver.nextUpWeekend(
+            after: weekend, in: store.weekends, at: now, confirmedEndDates: store.confirmedEndDates
+        )
         // Resolved once and handed down. The header used to resolve it again for itself, and did
         // so without the confirmed end dates, so during an overrun the header could call the
         // weekend complete while the body below it still showed a live session.
@@ -335,7 +329,7 @@ struct ContentView: View {
             }
             headerCard(weekend: weekend, sessions: sessions, nextSession: nextSession)
             sessionCard(sessions: sessions, animateTimings: animateTimings)
-            if nextSession != nil, let nextWeekend {
+            if let nextWeekend {
                 nextWeekendCard(nextWeekend)
             }
         }
@@ -540,22 +534,6 @@ struct ContentView: View {
         )
     }
 
-    private var recentlyFinishedWeekend: RaceWeekend? {
-        let sorted = store.weekends.sorted { $0.round < $1.round }
-        guard let finished = sorted.last(where: {
-            !$0.allSessions.isEmpty &&
-            RaceWeekendResolver.firstNonFinishedSession(in: $0, at: now, confirmedEndDates: store.confirmedEndDates) == nil
-        }) else {
-            return nil
-        }
-        // Only return it if it finished within the last 24 hours
-        let endedAt = RaceWeekendResolver.effectiveEndDate(of: finished, confirmedEndDates: store.confirmedEndDates)
-        guard now.timeIntervalSince(endedAt) < 24 * 3600 else {
-            return nil
-        }
-        return finished
-    }
-
     @ViewBuilder
     private func statusBadge(for session: Session, nextSession: Session?, status: SessionStatus) -> some View {
         switch status {
@@ -689,40 +667,6 @@ struct ContentView: View {
         }
         // Never busy-loop, however close the boundary is.
         return max(60, nextWake)
-    }
-
-    private func initialWeekendIndex() -> Int {
-        let weekends = sortedWeekends
-        guard !weekends.isEmpty else { return 0 }
-
-        // 1. Weekend with a current/in-progress session takes priority
-        for (index, weekend) in weekends.enumerated() {
-            let sessions = weekend.allSessions
-            for (i, session) in sessions.enumerated() {
-                let next = i + 1 < sessions.count ? sessions[i + 1] : nil
-                let status = SessionResolver.status(for: session, at: now, nextSession: next,
-                                                     confirmedEndAt: store.confirmedEndDates[session.id])
-                if status == .inProgress || (status == .unconfirmed
-                    && now < RaceWeekendResolver.archiveDate(of: weekend, confirmedEndDates: store.confirmedEndDates)) {
-                    return index
-                }
-            }
-        }
-        // 2. Most recently finished weekend (if finished less than 24h ago)
-        if let recent = recentlyFinishedWeekend,
-           let i = weekends.firstIndex(where: { $0.round == recent.round }) {
-            return i
-        }
-        // 3. First weekend with any upcoming sessions
-        for (index, weekend) in weekends.enumerated() {
-            for session in weekend.allSessions {
-                if session.startsAt > now {
-                    return index
-                }
-            }
-        }
-        // 4. Fallback to last weekend
-        return weekends.count - 1
     }
 }
 

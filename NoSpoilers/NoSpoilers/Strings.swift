@@ -24,10 +24,6 @@ enum Strings {
         static func sessionUnconfirmed(_ name: String) -> String { "\(name) finish not confirmed" }
         static func sessionUpcoming(name: String, countdown: String) -> String { "\(name) \(countdown)" }
     }
-    enum Navigation {
-        static let currentWeekend: LocalizedStringKey     = "Current"
-        static let jumpToCurrentWeekend: LocalizedStringKey = "Jump to the current race weekend"
-    }
     enum Settings {
         /// The gear in the chrome row, read aloud.
         static let openLabel: LocalizedStringKey      = "Settings"

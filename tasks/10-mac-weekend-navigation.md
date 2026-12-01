@@ -17,8 +17,16 @@ picks as current, so there is no way to look ahead to a later round or back at a
 - **macOS UI.** The popover keeps the weekend the user moved to while open and reopens on the
   current one. Header chrome row like iOS: wordmark left; on the right a "Current" button (shown
   only when away from the current weekend) and previous/next chevron buttons with tooltips,
-  accessibility labels and left/right arrow shortcuts, disabled at either end. The weekend name and
+  accessibility labels and arrow-key shortcuts, disabled at either end. The weekend name and
   flag move to their own centred row.
+- **Arrow keys need a click first.** The popover opens without activating the app
+  (`togglePopover`), so its window is not key until clicked. Activating on open would take focus
+  from the user's frontmost app and change dismissal; not done.
+- **"Next up" follows iOS.** `RaceWeekendResolver.nextUpWeekend` shows the next round only while
+  the shown weekend has a session to run, on both apps — otherwise a past round browsed to would
+  count down to a date already gone. On macOS this also hides it after the current weekend ends.
+- **Empty schedule.** The macOS card now says "Schedule unavailable" like iOS and the widget; the
+  "Off season" strings are deleted, since off season now shows the last round.
 - **Strings.** iOS's `Strings.Navigation` labels move to Core since both apps now use them; the
   previous/next labels are added there.
 

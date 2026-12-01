@@ -14,6 +14,14 @@ public enum Strings {
         public static let done: LocalizedStringKey = "Done"
     }
 
+    /// Moving between race weekends: the iPhone pager and the macOS popover.
+    public enum Navigation {
+        public static let currentWeekend: LocalizedStringKey       = "Current"
+        public static let jumpToCurrentWeekend: LocalizedStringKey = "Jump to the current race weekend"
+        public static let previousWeekend: LocalizedStringKey      = "Previous race weekend"
+        public static let nextWeekend: LocalizedStringKey          = "Next race weekend"
+    }
+
     public enum AppInfo {
         /// The product name, and the only place it is written down.
         ///

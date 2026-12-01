@@ -894,6 +894,15 @@ public enum Theme {
         public static let verticalPadding = Space.xxxl
     }
 
+    /// The previous / next race weekend buttons (`NoSpoilersWeekendStepButton`).
+    public enum WeekendStep {
+        public static let glyph: Font = .system(size: 13, weight: .semibold)
+        /// Larger than the glyph so the chevron is not a pixel-precise target.
+        public static let hitSize: CGFloat = 22
+        /// A plain button keeps its colour when disabled; the end of the season must read as one.
+        public static let disabledOpacity: Double = 0.3
+    }
+
     /// The weekend header — the block naming which Grand Prix a surface is
     /// showing.
     ///
@@ -901,7 +910,8 @@ public enum Theme {
     /// not converge the way the session row did.** Its four arrangements are
     /// genuinely different designs rather than one design at four sizes: iOS
     /// puts the wordmark and flag on one line and centres the name beneath,
-    /// macOS puts all three on a single line, the compact widget families draw
+    /// macOS puts the wordmark in a chrome row and centres the name and flag
+    /// beneath it, the compact widget families draw
     /// flag-name-pill in one row, and the large family stacks the name over its
     /// metadata. Only the metadata line itself repeated, and that is what
     /// `NoSpoilersWeekendMeta` and the tokens here cover.
@@ -1072,10 +1082,14 @@ public enum Theme {
         /// Jump the pager back to the weekend happening now.
         public static let currentWeekend = "location.fill"
         public static let about = "info.circle"
-        /// A row that opens something else. The only chevron in the app; named
-        /// for the job rather than the direction so a right-to-left locale can
-        /// change the glyph here and nowhere else.
+        /// A row that opens something else. Named for the job rather than the
+        /// direction so a right-to-left locale can change the glyph here and
+        /// nowhere else.
         public static let disclosure = "chevron.right"
+        /// Step to the previous / next race weekend (macOS popover). `backward` and
+        /// `forward` mirror themselves in right-to-left layouts.
+        public static let previousWeekend = "chevron.backward"
+        public static let nextWeekend = "chevron.forward"
         /// Puts a one-off prompt away for good.
         public static let dismiss = "xmark"
         public static let website = "globe"
