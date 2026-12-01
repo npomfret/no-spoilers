@@ -30,6 +30,13 @@ picks as current, so there is no way to look ahead to a later round or back at a
 - **Strings.** iOS's `Strings.Navigation` labels move to Core since both apps now use them; the
   previous/next labels are added there.
 
+## Result
+
+Landed in `f6f7eb7`. `scripts/verify-core-tests.sh` 182 pass (homeWeekend, nextUpWeekend and
+previous/next tests added); `scripts/verify-mac-build.sh` and `scripts/verify-ios-build.sh`
+succeed. Independent UI review: all findings resolved. The running popover has not been
+looked at.
+
 ## Acceptance
 
 - Previous/next step one round at a time through the whole season and stop at both ends.
