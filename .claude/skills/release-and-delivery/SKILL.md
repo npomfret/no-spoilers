@@ -26,7 +26,8 @@ user-invocable: true
    - App Store listing copy or version metadata: edit `listing/<platform>/*.txt`, then `scripts/appstore_listing.py --platform <p> --apply`
    - Moving the committed marketing version (a deliberate jump such as 1.2.0): `scripts/open-version.sh X.Y.Z`,
      which commits and pushes `open vX.Y.Z`. `Ship` steps past a released version by itself
-     (`submit_build.py: shipping_version`), stamping the next patch without a commit
+     (`scripts/apple_ship_version.py: shipping_version`, shared `apple-shipping` skill),
+     stamping above the highest approved platform version without a commit
    - Recording an approval: `scripts/tag_approved.py PLATFORM VERSION --apply` writes
      `ios/vX.Y.Z` or `macos/vX.Y.Z` on the approved build's commit, run by a person for either
      platform once Apple approves. Never move a version tag by hand; historical bare `vX.Y.Z`

@@ -97,10 +97,10 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from apple_ship_version import shipping_version, archive_bundle_problems
 import appstore_status as asc
 import testflight_distribute as distribute
 from asc_write import ADMIN_KEY_ID
@@ -112,8 +112,8 @@ CONFIGURATION = "Release"
 TEAM = "6FZN56WC8G"
 
 PLATFORMS = {
-    "ios": {"scheme": "NoSpoilersApp", "destination": "generic/platform=iOS", "bundles": 2},
-    "macos": {"scheme": "NoSpoilers", "destination": "generic/platform=macOS", "bundles": 1},
+    "ios": {"scheme": "NoSpoilersApp", "destination": "generic/platform=iOS", "bundles": (asc.BUNDLE_ID, f"{asc.BUNDLE_ID}.NoSpoilersWidget")},
+    "macos": {"scheme": "NoSpoilers", "destination": "generic/platform=macOS", "bundles": (asc.BUNDLE_ID,)},
 }
 
 # **macOS is signed manually at export; iOS stays automatic.** An agent holds only the App Manager
@@ -157,8 +157,6 @@ OUTSIDE_THE_STEPS = 1800.0
 RECORD_MARGIN = 900.0
 
 RESERVE_ATTEMPTS = 3
-# Closed versions `shipping_version` steps past before it stops. One is the ordinary case.
-VERSION_STEPS = 10
 RESERVED_BY = (
     "Reserved by scripts/submit_build.py before archiving this commit. The number is spent "
     "whether or not an upload follows; the run's record says what reached Apple."
@@ -259,41 +257,6 @@ def authentication() -> list[str]:
     ]
 
 
-def next_patch(version: str) -> str:
-    """`1.1.7` → `1.1.8`."""
-    major, minor, patch = (int(part) for part in version.split("."))
-    return f"{major}.{minor}.{patch + 1}"
-
-
-def shipping_version(committed: str, closed: Callable[[str], str | None]) -> tuple[str, list[tuple[str, str]]]:
-    """The version this run ships, and each closed version it stepped past with its state.
-
-    **The committed version while Apple still takes builds of it, otherwise the
-    next patch that it does.** Pressing `Ship` after a release used to stop
-    here and hand a person two commands (`ShipIos #5`, 2026-12-01), and nothing
-    that had landed since could reach a tester until someone ran them. Every
-    run already gets a new build number; the version only has to move once
-    Apple has approved the one the project holds, and moving it on every run
-    would send each build back through external TestFlight review.
-
-    `closed` is `appstore_status.closed_train` for this platform. Bounded: a run
-    of closed versions this long is a record to look at, not one to walk.
-    """
-    version = committed
-    passed: list[tuple[str, str]] = []
-    for _ in range(VERSION_STEPS):
-        state = closed(version)
-        if state is None:
-            return version, passed
-        passed.append((version, state))
-        version = next_patch(version)
-    stepped = ", ".join(f"{closed_version} {state}" for closed_version, state in passed)
-    raise SystemExit(
-        f"{VERSION_STEPS} versions from {committed} are all closed to new builds ({stepped}). "
-        f"Nothing was built. Open a version past them with scripts/open-version.sh."
-    )
-
-
 def approval_commands(platform: str, passed: list[tuple[str, str]], push: bool) -> list[list[str]]:
     """`tag_approved.py` for each version stepped past that is on the store.
 
@@ -391,23 +354,15 @@ def bundle_problems(archive: Path, platform: str, version: str, number: int) -> 
     bundles = sorted(
         path for path in applications.rglob("*") if path.is_dir() and path.suffix in (".app", ".appex")
     )
-    problems = []
+    infos = {}
     for bundle in bundles:
         plist = bundle / "Contents" / "Info.plist"
         if not plist.is_file():
             plist = bundle / "Info.plist"
         info = plistlib.loads(plist.read_bytes())
         name = bundle.relative_to(applications)
-        if info.get("CFBundleVersion") != str(number):
-            problems.append(f"{name} reads CFBundleVersion {info.get('CFBundleVersion')}, not {number}")
-        if info.get("CFBundleShortVersionString") != version:
-            problems.append(
-                f"{name} reads CFBundleShortVersionString {info.get('CFBundleShortVersionString')}, not {version}"
-            )
-    expected = PLATFORMS[platform]["bundles"]
-    if len(bundles) < expected:
-        problems.append(f"the {platform} archive holds {len(bundles)} bundle(s), not the {expected} it should")
-    return problems
+        infos[str(name)] = info
+    return archive_bundle_problems(infos, version, number, PLATFORMS[platform]["bundles"])
 
 
 def wait_verdict(state: str | None) -> tuple[str, str]:
@@ -821,15 +776,21 @@ def run(platform: str, apply: bool, tested: bool, archive_only: bool) -> int:
     client = asc.Client()
     app_id = asc.find_app(client.get)["id"]
     flag = asc.PLATFORM_FLAGS[platform]
-    version, passed = shipping_version(committed, lambda asked: asc.closed_train(client.get, app_id, flag, asked))
+    versions = asc.all_pages(client.get, f"/v1/apps/{app_id}/appStoreVersions?filter[platform]={flag}&limit=200")["data"]
+    version, passed = shipping_version(committed, flag, versions)
     for closed_version, state in passed:
         print(f"{platform} {closed_version} is {state}, so Apple takes no more builds of it")
     subject = distribute.git("log", "-1", "--format=%s", sha).strip()
     print(f"{platform} {version} from {sha[:12]} {subject}")
 
+    approval_deadline = time.monotonic() + APPROVAL_LIMIT
     for command in approval_commands(platform, passed, push=apply and not archive_only):
+        remaining = approval_deadline - time.monotonic()
+        if remaining <= 0:
+            print(f"approval recording ran past {APPROVAL_LIMIT:.0f} seconds; nothing was built", file=sys.stderr)
+            return 1
         try:
-            recorded = subprocess.run(command, cwd=REPO, timeout=APPROVAL_LIMIT).returncode
+            recorded = subprocess.run(command, cwd=REPO, timeout=remaining).returncode
         except subprocess.TimeoutExpired:
             print(f"{' '.join(command[1:])} ran past {APPROVAL_LIMIT:.0f} seconds; nothing was built", file=sys.stderr)
             return 1
@@ -951,33 +912,12 @@ def selftest() -> int:
     if [part for part in command if part.startswith("MARKETING_VERSION")] != ["MARKETING_VERSION=1.1.8"]:
         failures.append("the chosen version does not reach xcodebuild, exactly once")
 
-    # The version: the committed one while it is open, the next open patch once Apple has
-    # released it, and a stop rather than an endless walk.
-    def released(*versions: str):
-        return lambda asked: "READY_FOR_SALE" if asked in versions else None
-
-    for committed, closed, wanted in (
-        ("1.1.7", released(), ("1.1.7", [])),
-        ("1.1.7", released("1.1.7"), ("1.1.8", [("1.1.7", "READY_FOR_SALE")])),
-        ("1.1.7", released("1.1.7", "1.1.8"), ("1.1.9", [("1.1.7", "READY_FOR_SALE"), ("1.1.8", "READY_FOR_SALE")])),
-        ("1.1.9", released("1.1.7", "1.1.8"), ("1.1.9", [])),
-        ("1.2.9", released("1.2.9"), ("1.2.10", [("1.2.9", "READY_FOR_SALE")])),
-    ):
-        chosen = shipping_version(committed, closed)
-        if chosen != wanted:
-            failures.append(f"from {committed} the run chose {chosen}, not {wanted}")
     stepped = [("1.1.6", "REPLACED_WITH_NEW_VERSION"), ("1.1.7", "PENDING_DEVELOPER_RELEASE")]
     tagging = approval_commands("ios", stepped, push=True)
     if [command[2:] for command in tagging] != [["ios", "1.1.6", "--apply"]]:
         failures.append(f"approvals were not recorded for exactly the versions on the store: {tagging}")
     if any("--apply" in command for command in approval_commands("ios", stepped, push=False)):
         failures.append("a dry run or archive-only run would push an approval tag")
-    try:
-        shipping_version("1.1.7", lambda _: "READY_FOR_SALE")
-        failures.append("an endless run of closed versions was walked rather than stopped")
-    except SystemExit as stopped:
-        if "open-version.sh" not in str(stopped):
-            failures.append(f"a run of closed versions stopped without naming the way out: {stopped}")
     if "-allowProvisioningUpdates" not in command or str(asc.key_path(ADMIN_KEY_ID)) not in command:
         failures.append("the archive cannot authenticate its signing with the App Manager key")
     if command[command.index("-destination") + 1] != "generic/platform=iOS":
@@ -1014,7 +954,8 @@ def selftest() -> int:
         def bundle(path: Path, number: str, version: str, mac: bool = False) -> None:
             plist = path / ("Contents/Info.plist" if mac else "Info.plist")
             plist.parent.mkdir(parents=True, exist_ok=True)
-            plist.write_bytes(plistlib.dumps({"CFBundleVersion": number, "CFBundleShortVersionString": version}))
+            identifier = f"{asc.BUNDLE_ID}.NoSpoilersWidget" if path.suffix == ".appex" else asc.BUNDLE_ID
+            plist.write_bytes(plistlib.dumps({"CFBundleVersion": number, "CFBundleShortVersionString": version, "CFBundleIdentifier": identifier}))
 
         ios = Path(scratch) / "ios.xcarchive"
         app = ios / "Products/Applications/NoSpoilersApp.app"
@@ -1037,6 +978,15 @@ def selftest() -> int:
         bundle(mac / "Products/Applications/NoSpoilersMac.app", "10025", "1.1.4", mac=True)
         if bundle_problems(mac, "macos", "1.1.4", 10025):
             failures.append("a correct macOS archive was refused, so Contents/Info.plist is not being read")
+        bundle(app / "PlugIns/NoSpoilersWidgetExtension.appex", "10025", "1.1.4")
+        if bundle_problems(ios, "ios", "1.1.4", 10025):
+            failures.append("the wrong-ID scenario did not start from a valid archive")
+        info_path = app / "Info.plist"
+        foreign = plistlib.loads(info_path.read_bytes())
+        foreign["CFBundleIdentifier"] = "another.app"
+        info_path.write_bytes(plistlib.dumps(foreign))
+        if not any("identifiers" in problem for problem in bundle_problems(ios, "ios", "1.1.4", 10025)):
+            failures.append("an archive of another app was accepted")
 
     parser = arguments()
     if parser.parse_args(["--platform", "ios"]).tested:
@@ -1290,7 +1240,7 @@ def selftest() -> int:
 
     for failure in failures:
         print(f"  FAIL {failure}", file=sys.stderr)
-    print(f"submit_build selftest: 64 cases, {len(failures)} failure(s)")
+    print(f"submit_build selftest: {len(failures)} failure(s)")
     return 1 if failures else 0
 
 

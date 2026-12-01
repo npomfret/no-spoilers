@@ -74,6 +74,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from apple_ship_version import CLOSED_STATES
 
 API = "https://api.appstoreconnect.apple.com"
 
@@ -170,13 +171,13 @@ WAITING = {
 # States only a version that reached the store can be in. Used for one
 # question — has this *platform* ever shipped — which is not the same question
 # as whether the app has. See `first` below.
-SHIPPED = {"READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE"}
+SHIPPED = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE"}
 
 # States in which a version takes no more builds: on the store, and also approved but not yet
 # released. Apple closes a train at approval, not at release: once 1.1.3 was approved on
 # 2026-09-07 every further upload of it was refused (`ITMS-90186`, `ITMS-90062`, which asks for a
 # version above "the previously approved version").
-CLOSED = SHIPPED | {"PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE"}
+CLOSED = CLOSED_STATES
 
 # The listing fields App Store Connect will not accept a submission without,
 # under the names this report prints. Everything else is reported and never
@@ -688,11 +689,12 @@ def store_version(
         attributes = record["attributes"]
         if attributes.get("platform") != platform or attributes.get("versionString") != version:
             continue
-        if attributes.get("appStoreState") not in states:
+        state = attributes.get("appVersionState") or attributes.get("appStoreState")
+        if state not in states:
             continue
         linked = ((record.get("relationships") or {}).get("build") or {}).get("data")
         return {
-            "state": attributes["appStoreState"],
+            "state": state,
             "build": builds.get(linked["id"]) if linked else None,
         }
     return None
@@ -1957,6 +1959,12 @@ def _selftest() -> int:
 
     if approved_build(lambda _: _store_with_builds(("IOS", "1.1.2", "READY_FOR_SALE", "10012")), "123", "IOS", "1.1.2") != "10012":
         failures.append("approved_build did not name the build an approved version carries")
+    current = _store_with_builds(("IOS", "1.1.2", "NOT_APPLICABLE", "10012"))
+    current["data"][0]["attributes"]["appVersionState"] = "READY_FOR_DISTRIBUTION"
+    if approved_build(lambda _: current, "123", "IOS", "1.1.2") != "10012":
+        failures.append("approved_build ignored the current state after Ship selected it as released")
+    if closed_train(lambda _: current, "123", "IOS", "1.1.2") != "READY_FOR_DISTRIBUTION":
+        failures.append("closed_train ignored the current released state")
     if approved_build(lambda _: _store_with_builds(("IOS", "1.1.1", "REPLACED_WITH_NEW_VERSION", "10001")), "123", "IOS", "1.1.1") != "10001":
         failures.append("approved_build forgot the build a replaced version shipped with")
     # Submitted with a build attached, not yet on the store: nobody has it.

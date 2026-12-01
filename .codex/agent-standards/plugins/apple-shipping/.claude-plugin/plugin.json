@@ -1,0 +1,8 @@
+{
+  "name": "apple-shipping",
+  "description": "Apple Ship builds and TestFlight delivery: verified source, release versions, archive identity and recovery",
+  "version": "1.0.0",
+  "author": {
+    "name": "npomfret"
+  }
+}

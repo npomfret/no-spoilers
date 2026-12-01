@@ -52,11 +52,13 @@ should.
     and that verified revision is what ships. **It never commits, rebases or pushes a branch**, so
     the archived commit is the verified commit.
   - **It steps past a closed train.** It ships the committed `MARKETING_VERSION` while
-    `appstore_status.closed_train` says Apple still takes builds of it, and otherwise the next patch
-    version Apple does (`shipping_version`), stamped on the archive's command line and never
+    it is above every approved version on that platform, and otherwise the patch above the highest
+    approved version (`apple_ship_version.shipping_version`), stamped on the archive's command line and never
     committed. Each version it steps past that is on the store gets its approval tag first
     (`tag_approved.py --apply`, idempotent); one approved but not yet released is closed too
-    (`appstore_status.CLOSED`). Until 2026-12-01 it refused instead and named `tag_approved.py` and
+    (the shared `apple-shipping` skill defines the states). Full history is read through
+    `appstore_status.all_pages`, including gaps after deliberate minor/major jumps.
+    Approval recording shares one bounded phase. Until 2026-12-01 it refused instead and named `tag_approved.py` and
     `open-version.sh`, so every release stopped `Ship` until a person ran them (`ShipIos #5`/`#6`
     and `ShipMacos #5`/`#6`, after 1.1.7 went on sale).
   - **It runs `scripts/verify-core-tests.sh`** unless `--tested` says the caller verified this exact

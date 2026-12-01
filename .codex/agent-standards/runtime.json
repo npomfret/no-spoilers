@@ -1,6 +1,7 @@
 {
   "plugins": {
     "apple-hig@npomfret": ".codex/agent-standards/plugins/apple-hig",
+    "apple-shipping@npomfret": ".codex/agent-standards/plugins/apple-shipping",
     "auditing@npomfret": ".codex/agent-standards/plugins/auditing",
     "coding@npomfret": ".codex/agent-standards/plugins/coding",
     "http@npomfret": ".codex/agent-standards/plugins/http",
