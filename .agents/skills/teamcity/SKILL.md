@@ -11,6 +11,12 @@ not invent its own shape, names or triggers: read a sibling project's
 legs, browser tests) and `~/projects/super-funmax-music` (iOS and macOS on
 simulators, then delivery to TestFlight).
 
+The estate is moving every project to Jenkins (owner decision, 1 December
+2026). A project has cut over once its TeamCity configurations are paused
+(`paused = true` in `settings.kts`); it then uses the `jenkins` and
+`jenkins-builds` skills. Until then TeamCity is the project's CI of record, even
+when Jenkins already has jobs for it.
+
 The full background is `~/projects/agent-standards/docs/teamcity-setup.md`, at
 that path on every Mac. For Apple delivery, read
 `~/projects/agent-standards/docs/apple-testflight-delivery.md` as well. Those
@@ -38,42 +44,11 @@ are the reference; this is the part every build must get right.
 - Creating a project or attaching a repo still needs the user, as described
   under "Attaching it to the server" below.
 
-### What may run
+### Build agents
 
-- **Allowed:** compiling, linting, typechecking, unit and other in-process test
-  suites, browser tests against network fixtures, and iOS or macOS builds and
-  tests on simulators. Docker image builds, containers, Compose and isolated
-  containerized test services, including databases, are allowed in TeamCity.
-- **Use Docker for containerized dependencies:** the build-agent machine can run
-  Docker. Integration tests that need PostgreSQL or another containerizable test
-  dependency must run that dependency in Docker. Builds that need Docker use it; do not
-  skip those tests, replace their real dependencies with fakes, or use a
-  host-installed database to work around an assumed Docker ban.
-  The dependencies determine the need, not the suite's label: unit tests,
-  compile-only builds and iOS/macOS simulator integration tests do not require
-  Docker merely because they run in CI.
-- **PostgreSQL backends have integration builds:** every backend using
-  PostgreSQL has an `Integration Tests` configuration that exercises the real
-  database in Docker. Isolate each build's containers, database state, ports and
-  volumes so concurrent projects and builds cannot interfere. Clean up only the
-  build's own resources when it finishes.
-- **Authenticated external compatibility tests are allowed** against explicitly
-  designated test-only projects, accounts or deployed test environments. Use
-  controlled test credentials through the shared secret-storage policy and
-  verify the target identity before making changes. Docker or an emulator is
-  not a substitute when the test must establish the real provider's behaviour.
-  Each suite owns its test resources and cleans them up on success and failure;
-  report cleanup failures without hiding the original test failure.
-  If forced termination prevents teardown, recover abandoned suite-owned state
-  at the next startup before seeding or running tests; fail if recovery fails.
-  A suite may exclusively own a whole test project when it needs global fixtures:
-  serialize its CI builds and prohibit concurrent local runs against that project.
-  Keep production, personal and other suites' data out of that project.
-  This does not authorize production data access or mutations against production
-  services; keep those outside ordinary CI verification.
 - The three build agents are one shared Mac (`macstudio.local`, macOS/arm64,
-  agents running as `nickpomfret`). A build brings or selects its own toolchain
-  and never installs software on the host.
+  agents running as `nickpomfret`). What a build may run there is under "What
+  may run" below.
 
 ### Files in the repo
 
@@ -309,5 +284,44 @@ these steps, filled in:
 
 After that, the project's `scripts/teamcity.py status` is how anyone checks a
 build.
+
+What a CI build on the estate's build machine may run, whichever CI server
+schedules it.
+
+### What may run
+
+- **Allowed:** compiling, linting, typechecking, unit and other in-process test
+  suites, browser tests against network fixtures, and iOS or macOS builds and
+  tests on simulators. Docker image builds, containers, Compose and isolated
+  containerized test services, including databases, are allowed in CI.
+- **Use Docker for containerized dependencies:** the build-agent machine can run
+  Docker. Integration tests that need PostgreSQL or another containerizable test
+  dependency must run that dependency in Docker. Builds that need Docker use it; do not
+  skip those tests, replace their real dependencies with fakes, or use a
+  host-installed database to work around an assumed Docker ban.
+  The dependencies determine the need, not the suite's label: unit tests,
+  compile-only builds and iOS/macOS simulator integration tests do not require
+  Docker merely because they run in CI.
+- **PostgreSQL backends have integration builds:** every backend using
+  PostgreSQL has an `Integration Tests` leg that exercises the real
+  database in Docker. Isolate each build's containers, database state, ports and
+  volumes so concurrent projects and builds cannot interfere. Clean up only the
+  build's own resources when it finishes.
+- **Authenticated external compatibility tests are allowed** against explicitly
+  designated test-only projects, accounts or deployed test environments. Use
+  controlled test credentials through the shared secret-storage policy and
+  verify the target identity before making changes. Docker or an emulator is
+  not a substitute when the test must establish the real provider's behaviour.
+  Each suite owns its test resources and cleans them up on success and failure;
+  report cleanup failures without hiding the original test failure.
+  If forced termination prevents teardown, recover abandoned suite-owned state
+  at the next startup before seeding or running tests; fail if recovery fails.
+  A suite may exclusively own a whole test project when it needs global fixtures:
+  serialize its CI builds and prohibit concurrent local runs against that project.
+  Keep production, personal and other suites' data out of that project.
+  This does not authorize production data access or mutations against production
+  services; keep those outside ordinary CI verification.
+- A build brings or selects its own toolchain and never installs software on
+  the build machine.
 
 *Generated from `npomfret/agent-standards`. Edit the standard there, not this copy.*

@@ -1173,7 +1173,7 @@
     },
     ".codex/agent-standards/plugins/teamcity/.claude-plugin/plugin.json": {
       "source": "plugin:teamcity@npomfret/.claude-plugin/plugin.json",
-      "sha256": "906ca77fa07e6bfb0617d177daf9b17c3125844d3b120c62a1b046b22cdeed8d",
+      "sha256": "5b37531658c1cdec2c8ce5a552f228a3fd99ce154418137aa05e517b332fa2aa",
       "link": false,
       "executable": false
     },
@@ -1203,7 +1203,7 @@
     },
     ".codex/agent-standards/plugins/teamcity/skills/teamcity/SKILL.md": {
       "source": "plugin:teamcity@npomfret/skills/teamcity/SKILL.md",
-      "sha256": "4f16a4a2a5b553168415806924b319ef9e4f11bb7c947f139e33abfcb77e7eb6",
+      "sha256": "4b8c749908fbe2945f392d2b7ac1f1f6065f93cbeadf1fde05fa38eab262dcfe",
       "link": false,
       "executable": false
     },
@@ -1221,13 +1221,13 @@
     },
     ".codex/agent-standards/plugins/ui/.claude-plugin/plugin.json": {
       "source": "plugin:ui@npomfret/.claude-plugin/plugin.json",
-      "sha256": "e0c461d6fa7efaeb50e376350d20b70c34b165f64a261d700e0cfcd505e82a75",
+      "sha256": "de361a28155121c55f7b3b2d02a022594aa98587ed58ec7126307b064c8f7882",
       "link": false,
       "executable": false
     },
     ".codex/agent-standards/plugins/ui/agents/ui-change-reviewer.md": {
       "source": "plugin:ui@npomfret/agents/ui-change-reviewer.md",
-      "sha256": "6cc97878acdbbe59629c7dc4836e049f9e7af63c085c061263fa1df4b2c587fa",
+      "sha256": "ae36f6fff55c5be935f4dc5c5e5fa48db6fb9af9cffd2f8d8fee61d9768d9be1",
       "link": false,
       "executable": false
     },
@@ -1257,13 +1257,13 @@
     },
     ".codex/agent-standards/plugins/workflow/.claude-plugin/plugin.json": {
       "source": "plugin:workflow@npomfret/.claude-plugin/plugin.json",
-      "sha256": "994a0673d5234996c18308db123f23dad28100dcac154ffae4c297518fa9dc5b",
+      "sha256": "77f30225bee4796f3d96dd9867be0e1f4f01c68ea97e512c77dd5fe17231b487",
       "link": false,
       "executable": false
     },
     ".codex/agent-standards/plugins/workflow/agents/change-reviewer.md": {
       "source": "plugin:workflow@npomfret/agents/change-reviewer.md",
-      "sha256": "1f458000700a038001dc089496dd7eb23b5a83930deff191ddb8b7d385195479",
+      "sha256": "bfc5f17ef29511369fc6feb1a9ecb994f6399a07fc7a69589e27d65557269860",
       "link": false,
       "executable": false
     },
@@ -1305,7 +1305,7 @@
     },
     ".codex/agents/change-reviewer.toml": {
       "source": "plugin:workflow@npomfret/agents/change-reviewer.md",
-      "sha256": "20ff568ad2df4f818f53fffb53bd7b3d7754e7f85e7513bb08c41832980799be",
+      "sha256": "d4e7dadc0aed68f8fb353f9f735c54a2389b00951ef07f8cc000b83c2c1e8730",
       "link": false,
       "executable": false
     },
@@ -1317,7 +1317,7 @@
     },
     ".codex/agents/failure-investigator.toml": {
       "source": ".claude/agents/failure-investigator.md",
-      "sha256": "f364cddc7f93d696fbe3aeda6af266364746f8c118ba0e06ea5c1923f452f4ab",
+      "sha256": "a078363a3d8a8da6edea78a9dfddcee5f1afa7b449ee4e7e1bb0e95d89d604bd",
       "link": false,
       "executable": false
     },
@@ -1335,13 +1335,13 @@
     },
     ".codex/agents/ui-change-reviewer.toml": {
       "source": "plugin:ui@npomfret/agents/ui-change-reviewer.md",
-      "sha256": "53cb072e78fe8c59359a64983ca915ed25dd07f6ad03743b194e40099d61df03",
+      "sha256": "255c65b28e5ebec712e90dcf703618a8ca6e7aba945f9bb3993d183f1e9b03b8",
       "link": false,
       "executable": false
     },
     ".codex/hooks.json": {
       "source": "templates/codex-hooks.py",
-      "sha256": "d59963f9af1def95d406a2ee0698a514616d41364c6268994ecfe613a5db032c",
+      "sha256": "d1c496a1a545c6dd45434bffb645942141dd8368ee5c2310ba302b757ff48e26",
       "link": false,
       "executable": false
     },
