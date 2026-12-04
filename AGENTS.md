@@ -60,5 +60,5 @@ Audit logs from a Mac, simulator, iPhone or archive: `scripts/collect_logs.py`, 
 Also read these always-on project rules before work: [core](.claude/rules/core.md).
 In Codex, use native skills and specialists for equivalent Claude invocations; referenced `.claude/` files remain canonical project knowledge.
 
-*Managed by `npomfret/agent-standards`; edit the shared sources there.*
+*Edit shared agent skills and standards at their source in [agent-standards](https://github.com/npomfret/agent-standards).*
 <!-- agent-standards:end -->
