@@ -5,6 +5,7 @@ tools:
   - Read
   - Grep
   - Glob
+  - Skill
 permissionMode: plan
 maxTurns: 40
 ---
