@@ -3,6 +3,8 @@ name: localization
 description: Any visible, spoken or accessible text in a web or native app, such as labels, tooltips, toasts, alerts, empty states, permission prompts, notifications, dates, numbers and plurals. Use when adding, rewording, renaming or formatting that text, checking translations are in sync, or for translations, languages, locales, i18n, string catalogues, right-to-left layout and text that must fit. Not for error mapping, serialization, developer logs, or renaming code identifiers or columns.
 ---
 
+Read `docs/localization.md` for the project’s string sources, translation tools and checks before changing copy.
+
 Applies to every user-facing surface of a project where localization applies, on any
 platform, including admin interfaces, native targets such as widgets and extensions,
 and player-visible game text (debug-only overlays are not user-facing). Not every

@@ -1131,13 +1131,13 @@
     },
     ".codex/agent-standards/plugins/localization/.claude-plugin/plugin.json": {
       "source": "plugin:localization@npomfret/.claude-plugin/plugin.json",
-      "sha256": "fe4c802c4fdf0fbd5ec9a306106a79a7bda95b5ebaa8f81bec4325b8b2d0a65e",
+      "sha256": "08445504a7338bc4d5721c69a0492c3648f4c745c65c65f4d6ddb5fa28083f93",
       "link": false,
       "executable": false
     },
     ".codex/agent-standards/plugins/localization/skills/localization/SKILL.md": {
       "source": "plugin:localization@npomfret/skills/localization/SKILL.md",
-      "sha256": "bb6f4b78f6695e3736b6803f1daed137dcc01caeaf74e1c84db6a9f29e1a76c3",
+      "sha256": "918fc630c4237f40d9b468005ea26071a87b6cd27fba9b58cc3c906af7e8f479",
       "link": false,
       "executable": false
     },
@@ -1359,7 +1359,7 @@
     },
     ".codex/hooks.json": {
       "source": "templates/codex-hooks.py",
-      "sha256": "36af11e62349b6a583143311c00456100397af991055a896a8330ece55b4f28a",
+      "sha256": "d7a91f000e02771d699309e75716529ac7d3f3502d1d0f50536cd6e697c1fb1b",
       "link": false,
       "executable": false
     },
