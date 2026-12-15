@@ -3,8 +3,8 @@ name: apple-shipping
 description: Configure, repair or operate Apple Ship builds and TestFlight delivery, including marketing versions, closed release trains, exact verified revisions, archive stamps and recovery. Not for ordinary simulator builds or App Store listing edits.
 ---
 
-Use the project's existing ship entry point and API client. Read its release
-skill and build instructions before operating it. A request to repair Ship does
+Read `docs/deployment.md` and the project's release and build instructions
+before choosing a Ship command. Use its existing entry point and API client. A request to repair Ship does
 not request an upload or App Review submission. Preserve the project's chosen
 manual/automatic cadence, signing profiles, tester audiences and approval tags.
 Do not introduce GitHub Actions or a second delivery engine.

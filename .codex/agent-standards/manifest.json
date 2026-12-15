@@ -1035,13 +1035,13 @@
     },
     ".codex/agent-standards/plugins/apple-shipping/.claude-plugin/plugin.json": {
       "source": "plugin:apple-shipping@npomfret/.claude-plugin/plugin.json",
-      "sha256": "cd66da53b22763b48a28791646a8c37976ef04f587adf591eed95cc2361c1d10",
+      "sha256": "700aef0846b7c247afe90d06f58a8f1a1a45e45a0852e71767a154989e141f0f",
       "link": false,
       "executable": false
     },
     ".codex/agent-standards/plugins/apple-shipping/skills/apple-shipping/SKILL.md": {
       "source": "plugin:apple-shipping@npomfret/skills/apple-shipping/SKILL.md",
-      "sha256": "af169617ee91a3fc8a8586aaab9ccdfc07cb832d7387df0eca6ff8a2e11f3371",
+      "sha256": "95f1c583d2588da42d3b55d84dc779a08f4e75e26817c76f0251f101acdc5287",
       "link": false,
       "executable": false
     },
@@ -1257,7 +1257,7 @@
     },
     ".codex/agent-standards/plugins/workflow/.claude-plugin/plugin.json": {
       "source": "plugin:workflow@npomfret/.claude-plugin/plugin.json",
-      "sha256": "51cb093eabbd91b56d80f89cdf530682ff22435ed5b05a55985280ab5b090d89",
+      "sha256": "9025d159d26ba1afc5fa1f9db61641d0e5b25d878ee01f0683c648e599647fa0",
       "link": false,
       "executable": false
     },
@@ -1287,7 +1287,7 @@
     },
     ".codex/agent-standards/plugins/workflow/skills/git-delivery/SKILL.md": {
       "source": "plugin:workflow@npomfret/skills/git-delivery/SKILL.md",
-      "sha256": "d2642d8040af3b2d27a4e654062ea1f9222dc0bb992d463ee5ea6ac42477a81c",
+      "sha256": "0ea0dffcc44f5dbbbd83075be0f2eefdd08290649552bb1e2ed101cf9b54b276",
       "link": false,
       "executable": false
     },
@@ -1359,7 +1359,7 @@
     },
     ".codex/hooks.json": {
       "source": "templates/codex-hooks.py",
-      "sha256": "ede554e18a14eda44a58013933993d10347dce5a18b5c402a7306c1b561380ae",
+      "sha256": "3719039ee91b74facbbb153964470c3e9cd2f3be39eb5e87a31f2c8dbd1add9e",
       "link": false,
       "executable": false
     },
