@@ -1257,7 +1257,7 @@
     },
     ".codex/agent-standards/plugins/workflow/.claude-plugin/plugin.json": {
       "source": "plugin:workflow@npomfret/.claude-plugin/plugin.json",
-      "sha256": "9025d159d26ba1afc5fa1f9db61641d0e5b25d878ee01f0683c648e599647fa0",
+      "sha256": "40a99f45b99ab8488983151308190156d7498e6df9906ce5bc5563d1f0b49d27",
       "link": false,
       "executable": false
     },
@@ -1299,7 +1299,7 @@
     },
     ".codex/agent-standards/plugins/workflow/skills/runtime-configuration/SKILL.md": {
       "source": "plugin:workflow@npomfret/skills/runtime-configuration/SKILL.md",
-      "sha256": "6e105dc3900beb5b7c06c3e14bd5cbe8b2ae5a6efddcd7cabcd3476b867d81ff",
+      "sha256": "8fcccee90150b5dce59e0e2573b2550dbec3dd7b810efbaa29452fe9bb61fe37",
       "link": false,
       "executable": false
     },
@@ -1359,7 +1359,7 @@
     },
     ".codex/hooks.json": {
       "source": "templates/codex-hooks.py",
-      "sha256": "8ed9e8a803afb7d2f23b615d353200f9cc94cdf1701b284e0ed8803edc912a13",
+      "sha256": "36af11e62349b6a583143311c00456100397af991055a896a8330ece55b4f28a",
       "link": false,
       "executable": false
     },
