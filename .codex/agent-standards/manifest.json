@@ -1173,7 +1173,7 @@
     },
     ".codex/agent-standards/plugins/teamcity/.claude-plugin/plugin.json": {
       "source": "plugin:teamcity@npomfret/.claude-plugin/plugin.json",
-      "sha256": "5b37531658c1cdec2c8ce5a552f228a3fd99ce154418137aa05e517b332fa2aa",
+      "sha256": "6a1b0e13cbbfd6e43cd0e08bd5dbcaa7f3203149f70c52a12e2e27725b3fc170",
       "link": false,
       "executable": false
     },
@@ -1197,13 +1197,13 @@
     },
     ".codex/agent-standards/plugins/teamcity/skills/teamcity-builds/SKILL.md": {
       "source": "plugin:teamcity@npomfret/skills/teamcity-builds/SKILL.md",
-      "sha256": "e0c41c1ea0deb7f2a5ee52d85fc0b823c0b80c2e7c9ab940e257a0bebd84ac62",
+      "sha256": "9f43d64afde5afe589b70470233dd7516f76c46fc17a143efc156c73a29ea5af",
       "link": false,
       "executable": false
     },
     ".codex/agent-standards/plugins/teamcity/skills/teamcity/SKILL.md": {
       "source": "plugin:teamcity@npomfret/skills/teamcity/SKILL.md",
-      "sha256": "4b8c749908fbe2945f392d2b7ac1f1f6065f93cbeadf1fde05fa38eab262dcfe",
+      "sha256": "40a16bc6c74e3fbd50f99f811794e289830ddb7dcbed19ab73c05c5309cc4a24",
       "link": false,
       "executable": false
     },
@@ -1335,7 +1335,7 @@
     },
     ".codex/agents/failure-investigator.toml": {
       "source": ".claude/agents/failure-investigator.md",
-      "sha256": "486a2e732b5a680c00156648f95f6b5d209c4275f5e7f20e58fdf51bb5c43ff1",
+      "sha256": "23622fef746559604faf162bb1f8934ccc672d9726cdc9d4896b7f935e01066b",
       "link": false,
       "executable": false
     },
@@ -1359,7 +1359,7 @@
     },
     ".codex/hooks.json": {
       "source": "templates/codex-hooks.py",
-      "sha256": "9351ba0609a338463a0387351ef487e650601b010052ac29cbbf4cbda7958b09",
+      "sha256": "6e487ff38fd5109b2c2d8d3dcbdad67c1a4f0375bb71dbd7afb0f185846134be",
       "link": false,
       "executable": false
     },

@@ -5,7 +5,12 @@ description: Inspecting and operating TeamCity builds. Use when asked whether CI
 
 # TeamCity Builds
 
-Inspect and operate builds programmatically and return evidence.
+Read `docs/testing.md` to identify the provider for the requested check
+and `docs/troubleshooting.md` for the project's evidence and access path.
+Distinguish active builds, comparisons, historical results and shipping.
+Follow the documented workflow for that operation. A wrapper or build
+definition can remain after migration.
+
 `scripts/teamcity.py` holds every query. Use it rather than assembling REST
 calls by hand: the newest build in the project is routinely not the newest build
 of the configuration being asked about, and each command already reads the right
@@ -18,14 +23,8 @@ If a request fails, read its SSH/curl error and diagnose the connection, key, ag
 ## The commands
 
 Run them as **`python3 scripts/teamcity.py <command>`, from the repo root**.
-That path exists in every project on the server, installed there by
-`agent-standards`, so it is the form to reach for first and the form to fall
-back to.
-
-Some projects also alias the commands as `npm run tc:<command>`, where arguments
-need a `--` separator: `npm run tc:failures -- --build 1939`. Most do not. `npm
-error Missing script: "tc:status"` means this is one of the ones that do not; the
-answer is `python3 scripts/teamcity.py status`, not a second guess.
+Use the managed shim for TeamCity operations. Check the project's
+command map before using any local alias.
 
 Never invoke the plugin's own copy under `~/.claude/plugins/`. Its location
 carries a version number that changes underneath you, and `scripts/teamcity.py`
@@ -86,10 +85,8 @@ stops waiting (default 3600). Stopping cancels nothing.
 
 ## Moving a project to versioned settings
 
-Learned converting `NoSpoilers` on 2026-09-09. Nothing here is destructive when
-it goes wrong — a DSL that fails to compile is reported and the current settings
-are left alone — but it took three attempts, and none of the three failures were
-visible from the places you would first look.
+If the DSL fails to compile, TeamCity keeps the current settings.
+Check the import result before relying on the new configuration.
 
 - **`versionedSettings/status` is the diagnostic, not the log.** It returns
   *every* compile error with file and line, plus progress and success:
@@ -136,7 +133,7 @@ optionally a whitelist of configurations to report and a directory for saved
 logs. Read it before reasoning about names.
 
 Kotlin ids such as `Verify` and `Tests` materialise as REST build-type ids
-prefixed with the project id, as in `FantasyFootball_Verify`.
+prefixed with the project id, as in `ExampleProject_Verify`.
 `scripts/teamcity.py` strips that prefix when it prints and restores it when it
 queries. Verify ids from the API when the DSL has changed.
 

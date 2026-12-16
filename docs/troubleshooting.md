@@ -10,7 +10,7 @@ Use the decoded audit events to avoid exposing race results.
 ## Unsigned Jenkins checks
 
 Match the revision in `no-spoilers/verify-commit` for an exact SHA, or
-`no-spoilers/verify` once branch tracking is enabled. Follow the failed
+`no-spoilers/verify` for tracked main builds. Follow the failed
 [Jenkins leg](../Jenkinsfile) to its own job and build number. In the
 `snowmonkey-proxy-common` checkout with controller SSH access, replace JOB
 and N in `python3 scripts/jenkins-pilot.py --config jenkins-pilot/config.json logs --job no-spoilers/JOB --build N`.

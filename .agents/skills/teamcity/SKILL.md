@@ -3,19 +3,16 @@ name: teamcity
 description: Configuring CI on TeamCity. Use for .teamcity/settings.kts, build configurations, legs and composites, triggers and nightly schedules, test reports, Apple simulator locks, TestFlight delivery, attaching a project to the server, and "set up CI" or "add a build step". To check status, read logs, rerun or manage the queue, use teamcity-builds.
 ---
 
-Every project that builds in CI builds on our own TeamCity server,
-`ci.snowmonkey.co.uk`, and every build on it follows one recipe. A project does
-not invent its own shape, names or triggers: read a sibling project's
-`.teamcity/settings.kts` and copy it. Good references are
-`~/projects/energy-stats` (Node), `~/projects/fantasy-football` (Node, several
-legs, browser tests) and `~/projects/super-funmax-music` (iOS and macOS on
-simulators, then delivery to TestFlight).
+Read `docs/testing.md` before choosing a pipeline. Check which suites,
+schedules and shipping steps still belong to TeamCity. During the Jenkins
+migration, a project can retain a manual shipping chain while verification
+runs elsewhere. A checked-in DSL alone does not establish a live build.
+Follow the project's documented provider for the requested operation.
 
-The estate is moving every project to Jenkins (owner decision, 1 December
-2026). A project has cut over once its TeamCity configurations are paused
-(`paused = true` in `settings.kts`); it then uses the `jenkins` and
-`jenkins-builds` skills. Until then TeamCity is the project's CI of record, even
-when Jenkins already has jobs for it.
+For TeamCity work, start with the project's `.teamcity/settings.kts`.
+Preserve the shared conventions below and the project's existing IDs,
+dependencies and report paths. Confirm attachment and pause state before
+changing triggers. Use the Jenkins workflows for migrated jobs.
 
 The full background is `~/projects/agent-standards/docs/teamcity-setup.md`, at
 that path on every Mac. For Apple delivery, read
@@ -54,17 +51,17 @@ are the reference; this is the part every build must get right.
 
 ```
 .teamcity/settings.kts   # the build, Kotlin DSL, `version = "2026.1"`
-.teamcity/pom.xml        # copied from a sibling; rename name/groupId/artifactId
+.teamcity/pom.xml        # Maven configuration for the versioned settings
 .teamcity/cli.json       # what scripts/teamcity.py needs to know about this project
 scripts/teamcity.py      # the shared shim, byte-identical everywhere
 ```
 
 - **`pom.xml`**: `groupId` is the TeamCity project id, in PascalCase from the
-  repo name (`EnergyStats`). `artifactId` is that id plus `_dsl`.
+  repo name (`ExampleProject`). `artifactId` is that id plus `_dsl`.
 - **`cli.json`**:
   ```json
   {
-    "project": "EnergyStats",
+    "project": "ExampleProject",
     "composite": "AllChecks",
     "buildTypes": ["StaticChecks", "UnitTests", "AllChecks"],
     "testLegs": ["UnitTests"],
@@ -72,18 +69,16 @@ scripts/teamcity.py      # the shared shim, byte-identical everywhere
   }
   ```
   The `logDir` must be gitignored.
-- **`scripts/teamcity.py`**: copy it from a sibling project, or from
-  `~/projects/agent-standards/templates/teamcity-shim.py`. Never edit it.
-  agent-standards' `sync.py` rewrites it in every repo that has a
-  `.teamcity/cli.json`.
-- **Imports**: copy them exactly from a sibling `settings.kts`. Adding one that
-  looks right can break a symbol that already resolves from the wildcard import.
+- **`scripts/teamcity.py`** comes from `templates/teamcity-shim.py` in
+  agent-standards via `sync.py` for TeamCity projects. Never edit the copy.
+- **Imports**: check the existing DSL and the setup guide. Adding an
+  explicit import can break a symbol already resolved by a wildcard.
 
 ### Names
 
 Every build configuration's name says what kind of check it is. Its Kotlin id
 is the name with spaces and brackets removed, so the REST id is the project id
-plus that, for example `EnergyStats_UnitTests`. Use only these names:
+plus that, for example `ExampleProject_UnitTests`. Use only these names:
 
 | Name | Id | What it runs |
 |---|---|---|
@@ -214,13 +209,7 @@ features {
 }
 ```
 
-- **Vitest and pytest** nest their output correctly and need nothing extra.
-- **`node --test`** emits bare `<testcase>` elements. Wrap them with
-  `wordy-gamey`'s `scripts/junit-wrap.mjs`, run with `;` rather than `&&` so a
-  failing run still writes its report.
-- **xcodebuild**: convert the `.xcresult` with `xcrun xcresulttool`, as
-  `super-funmax-music`'s `apple/scripts/run_tests.py` does. It adds no
-  dependency.
+Use the shared report checks below.
 - **Prove it on the first build.** The log's
   `report processed: N suites, M tests` line must match the runner's own totals,
   not merely show that a file was parsed.
@@ -323,5 +312,20 @@ schedules it.
   services; keep those outside ordinary CI verification.
 - A build brings or selects its own toolchain and never installs software on
   the build machine.
+
+### Test report checks
+
+Trace each test step through the project's runner to the JUnit files
+the provider imports. Use its existing reporter or converter. Check the
+actual output paths and case names, including parameterised cases.
+
+- For native JUnit reporters such as Vitest and pytest, configure the XML
+  output and verify the published counts.
+- If Node emits cases outside a suite, use the project's normalisation
+  step even after a failing run. Preserve the runner's failure status and
+  fail if conversion fails. A successful converter cannot clear a test failure.
+- For Xcode result bundles, check how the project converts `.xcresult`
+  cases to JUnit, for example via `xcrun xcresulttool`. Keep the original
+  evidence available for diagnosis according to the project's retention rules.
 
 *Generated from `npomfret/agent-standards`. Edit the standard there, not this copy.*
