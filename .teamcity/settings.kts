@@ -1,7 +1,5 @@
 import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.script
-import jetbrains.buildServer.configs.kotlin.triggers.schedule
-import jetbrains.buildServer.configs.kotlin.triggers.vcs
 
 version = "2026.1"
 
@@ -176,9 +174,7 @@ val verify = BuildType {
     id("Verify")
     uuid = "694fdce7-693a-4880-9733-d999e7f6c1bc"
     name = "Verify"
-    description = "The one light per commit. Runs nothing itself; green when Verify: Python, " +
-        "Verify: Xcode and Verify: Swift tests all passed on the same revision. Runs for every " +
-        "push to main and nightly at 22:00 Europe/London. Neither ships anything."
+    description = "Manual verification and release prerequisite. Jenkins handles automatic verification."
     type = BuildTypeSettings.Type.COMPOSITE
 
     // No steps, no agent and no checkout. It exists so one light answers "did this
@@ -189,19 +185,7 @@ val verify = BuildType {
     }
 
     dependencies {
-        // Two flags the server holds are left unset because they are already
-        // TeamCity's defaults, and naming them does not compile: the REST value
-        // `MAKE_FAILED_TO_START` for a dependency that failed to start is the
-        // default of `onDependencyCancel` and is not a `FailureAction` constant,
-        // and the VCS trigger's `DO_NOT_USE` quiet period is its default and
-        // needs a type this file does not import. Both were tried on 2026-09-09
-        // and both were compilation errors.
-        //
-        // **`reuseBuilds = NO` and the nightly are one decision, not two.** With
-        // reuse allowed, a nightly at an already-built revision takes the last
-        // green chain and reports success having compiled nothing — which is the
-        // case the nightly exists for. ADD_PROBLEM rather than CANCEL so a red
-        // leg leaves a red light rather than no light.
+        // Run each leg afresh and report dependency failures on the composite.
         snapshot(verifyPython) {
             onDependencyFailure = FailureAction.ADD_PROBLEM
             reuseBuilds = ReuseBuilds.NO
@@ -213,37 +197,6 @@ val verify = BuildType {
         snapshot(verifySwiftTests) {
             onDependencyFailure = FailureAction.ADD_PROBLEM
             reuseBuilds = ReuseBuilds.NO
-        }
-    }
-
-    // **`Verify` holds every trigger in this project, and nothing follows it.** A
-    // push runs this chain at the pushed revision, and the nightly compiles an
-    // unchanged repo. `Ship` is pressed by a person; see its own note.
-    triggers {
-        vcs {
-            branchFilter = "+:<default>"
-            triggerRules = """
-                +:NoSpoilers/**
-                +:NoSpoilersCore/**
-                +:scripts/**
-            """.trimIndent()
-            perCheckinTriggering = true
-        }
-        schedule {
-            schedulingPolicy = daily {
-                hour = 22
-                minute = 0
-                timezone = "Europe/London"
-            }
-            branchFilter = "+:<default>"
-            triggerBuild = always()
-            // The point is to build an unchanged repo, so this must not wait for
-            // a change.
-            withPendingChangesOnly = false
-            // A composite's nightly would otherwise take yesterday's legs and go
-            // green having run nothing, whatever `reuseBuilds` says.
-            enforceCleanCheckout = true
-            enforceCleanCheckoutForDependencies = true
         }
     }
 }

@@ -16,8 +16,8 @@ Canonical build and compile policy for this repo.
 - Use `scripts/verify-mac-build.sh` for the macOS app build. It builds scheme `NoSpoilers` for `generic/platform=macOS`. Arguments pass through to `xcodebuild`, so `-configuration Release` compiles what `Ship` archives.
 - Use `scripts/verify-ios-build.sh` for the iOS app build. It builds scheme `NoSpoilersApp` for `generic/platform=iOS`; if that scheme is absent, stop and inspect the real shared schemes before substituting another command. Arguments pass through the same way.
 - Use `scripts/verify-widget-build.sh` for the widget extension build. It builds target `NoSpoilersWidgetExtension` with Debug `iphoneos` settings and target-build-compatible output paths.
-- `scripts/verify-core-tests.sh` writes JUnit-format results to `tmp/test-results/`, which `Verify: Swift tests` reports to TeamCity.
-- `python3 scripts/teamcity.py status` reads only the project's newest 40 builds, and a nightly's four builds a day push `Ship` out of that; after a quiet week use `python3 scripts/teamcity.py --count 200 status`.
+- `scripts/verify-core-tests.sh` writes JUnit-format results to `tmp/test-results/`, which Jenkins and the TeamCity release chain both collect.
+- [Jenkins Verify](https://tc.snowmonkey.co.uk/jenkins/job/no-spoilers/job/verify/) polls main every five minutes and runs nightly at 23:50 Europe/London. Use `python3 scripts/teamcity.py status` for manual release chains.
 - Do not replace these wrappers with ad-hoc `xcodebuild` invocations unless the wrapper is wrong for the touched scope; update the wrapper instead when a command becomes canonical.
 
 ## Continuous delivery
@@ -142,8 +142,7 @@ commit, which nothing depends on: Apple numbers the platforms separately and the
 per platform. The old `Ship`'s history survives as `ShipIos #1` to `#11`.
 
 **Delivery is manual: nothing ships until a person presses `Ship`.** Neither `Ship` configuration
-has a trigger, and neither may gain one. `Verify` holds the VCS trigger and the 22:00 nightly, and no
-`Ship` follows it. The snapshot dependency holds each press to a green `Verify` at that revision,
+has a trigger, and neither may gain one. TeamCity `Verify` has no automatic triggers. The snapshot dependency holds each press to a green `Verify` at that revision,
 and a red one cancels the run. Unattended delivery ran from 2026-10-11 to 2026-10-31; before 2026-10-13 it also shipped the nightly, which uploaded an unchanged commit
 again (`ShipMacos #6`) or failed on a released version (`ShipIos #18`).
 
