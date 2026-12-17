@@ -3,8 +3,14 @@ name: apple-shipping
 description: Configure, repair or operate Apple Ship builds and TestFlight delivery, including marketing versions, closed release trains, exact verified revisions, archive stamps and recovery. Not for ordinary simulator builds or App Store listing edits.
 ---
 
-Read `docs/deployment.md` and the project's release and build instructions
-before choosing a Ship command. Use its existing entry point and API client. A request to repair Ship does
+Check the project's release and build instructions and read `docs/deployment.md`
+where present. Confirm which platforms have a TestFlight workflow, its trigger,
+verification dependency and recovery procedure. A local install, simulator
+build or verification job alone establishes no upload path. If the requested
+workflow is absent, report that and apply this policy when adding one.
+Check who may start Ship. For a human-only step, describe the manual action
+and do not suggest an API or CLI trigger. Use the project's existing entry
+point and API client for automated steps. A request to repair Ship does
 not request an upload or App Review submission. Preserve the project's chosen
 manual/automatic cadence, signing profiles, tester audiences and approval tags.
 Do not introduce GitHub Actions or a second delivery engine.
@@ -19,7 +25,7 @@ is valid only when that exact revision has passed the required gates.
 
 The committed marketing version is a floor. Use the shared
 `scripts/apple_ship_version.py:shipping_version`, delivered by `sync.py` to
-Apple CI projects. Supply the complete App Store version history through the
+projects with a managed Ship pipeline. Supply the complete App Store version history through the
 project's existing paginated client. Scope by platform and verify the returned
 platform too. Approved-but-unreleased trains are closed, as are released,
 replaced and removed versions. Unknown or incomplete state is an error.
@@ -65,11 +71,6 @@ platform independence, complete pagination, archive stamps and recorded-build
 recovery. Verify the generated helper and skill through `sync.py build`,
 `check`, `apply` and machine bootstrap. A live delivery is evidence only when
 its record confirms the exact build reached its intended testers.
-
-The five maintained Ship jobs are No Spoilers iOS/macOS, Funmax Music iOS/Mac
-and MobiClock iOS. Chat Quarry and the two game prototypes currently have no
-Ship pipeline; apply this pattern when one is added. The Jenkins Apple pilot
-is verification/readiness only.
 
 These guarantees follow Apple's documented
 [upload identity](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)
