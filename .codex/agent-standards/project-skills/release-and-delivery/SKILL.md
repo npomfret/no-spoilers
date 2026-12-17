@@ -1,6 +1,6 @@
 ---
 name: release-and-delivery
-description: "Use when the task involves inspecting or changing App Review, App Store Connect, TestFlight, TeamCity publishing, release delivery, or listing screenshots. Preserves remote read/write boundaries. Do not infer release intent from a successful build or completed feature."
+description: "Use when the task involves inspecting or changing App Review, App Store Connect, TestFlight, Jenkins publishing, release delivery, or listing screenshots. Preserves remote read/write boundaries. Do not infer release intent from a successful build or completed feature."
 ---
 
 # Release And Delivery
@@ -15,11 +15,11 @@ description: "Use when the task involves inspecting or changing App Review, App 
    - read-only status: `scripts/appstore_status.py`
    - App Review conversation or reply: from sibling repo `../apple-appstoreconnect-api`, run
      `node dist/cli.js report 6761343835`; never read its `tmp/curl.txt`
-   - TestFlight delivery: TeamCity's `Ship iOS` and `Ship macOS`, manual only and pressed by a
+   - TestFlight delivery: Jenkins' `Ship iOS` and `Ship macOS`, manual only and pressed by a
      person, which run `scripts/submit_build.py` behind `scripts/ci-publish.sh`, one platform per
      run. It reserves a `build/N` tag before archiving, delivers that exact build, and never
      commits, rebases or pushes a branch. Do not run `submit_build.py --apply` locally: every build
-     goes through TeamCity
+     goes through Jenkins after owner approval. Follow `docs/deployment.md`
    - Handing an uploaded build to testers, or recovering a delivery `Ship` could not finish:
      `scripts/testflight_distribute.py --platform <p> --build N --apply`, with N from the run's record
    - App Store listing copy or version metadata: edit `listing/<platform>/*.txt`, then `scripts/appstore_listing.py --platform <p> --apply`

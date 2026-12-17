@@ -71,6 +71,7 @@ fun BuildType.onTheAgent(workspace: String) {
 }
 
 val verifyPython = BuildType {
+    paused = true
     id("VerifyPython")
     uuid = "f3a71237-4c2e-4085-86b3-30b8c58829de"
     name = "Verify: Python"
@@ -91,6 +92,7 @@ val verifyPython = BuildType {
 }
 
 val verifyXcode = BuildType {
+    paused = true
     id("Compile")
     uuid = "7dedfb93-073b-4518-a32c-d8502d321da8"
     name = "Compile"
@@ -140,6 +142,7 @@ val verifyXcode = BuildType {
 }
 
 val verifySwiftTests = BuildType {
+    paused = true
     id("VerifySwiftTests")
     uuid = "4a9e1beb-b9aa-4468-9c39-43005dc3652c"
     name = "Verify: Swift tests"
@@ -171,6 +174,7 @@ val verifySwiftTests = BuildType {
 }
 
 val verify = BuildType {
+    paused = true
     id("Verify")
     uuid = "694fdce7-693a-4880-9733-d999e7f6c1bc"
     name = "Verify"
@@ -216,6 +220,7 @@ val verify = BuildType {
 // a machine holding the App Manager key, and the next run ships a newer build
 // anyway. FunMax, which has one platform, has one `Ship` and no such button.
 fun ship(platform: String, slug: String, label: String) = BuildType {
+    paused = true
     id("Ship$slug")
     name = "Ship $label"
     description = "TestFlight for $label: scripts/ci-publish.sh --platform $platform --tested, which " +

@@ -16,8 +16,8 @@ Canonical build and compile policy for this repo.
 - Use `scripts/verify-mac-build.sh` for the macOS app build. It builds scheme `NoSpoilers` for `generic/platform=macOS`. Arguments pass through to `xcodebuild`, so `-configuration Release` compiles what `Ship` archives.
 - Use `scripts/verify-ios-build.sh` for the iOS app build. It builds scheme `NoSpoilersApp` for `generic/platform=iOS`; if that scheme is absent, stop and inspect the real shared schemes before substituting another command. Arguments pass through the same way.
 - Use `scripts/verify-widget-build.sh` for the widget extension build. It builds target `NoSpoilersWidgetExtension` with Debug `iphoneos` settings and target-build-compatible output paths.
-- `scripts/verify-core-tests.sh` writes JUnit-format results to `tmp/test-results/`, which Jenkins and the TeamCity release chain both collect.
-- [Jenkins Verify](https://tc.snowmonkey.co.uk/jenkins/job/no-spoilers/job/verify/) polls main every five minutes and runs nightly at 23:50 Europe/London. Use `python3 scripts/teamcity.py status` for manual release chains.
+- `scripts/verify-core-tests.sh` writes JUnit-format results to `tmp/test-results/`, which Jenkins collects.
+- [Jenkins Verify](https://tc.snowmonkey.co.uk/jenkins/job/no-spoilers/job/verify/) polls main every five minutes and runs nightly at 23:50 Europe/London. Use the [manual Jenkins delivery procedure](../deployment.md) for releases.
 - Do not replace these wrappers with ad-hoc `xcodebuild` invocations unless the wrapper is wrong for the touched scope; update the wrapper instead when a command becomes canonical.
 
 ## Continuous delivery
@@ -39,7 +39,7 @@ builds. It reset on 2026-09-05, silently, which is how it came back without anyo
 should.
 
 - **TestFlight, both platforms, is `scripts/submit_build.py`**, the one Apple delivery path, **one
-  platform per run**. TeamCity's `Ship iOS` and `Ship macOS` run it behind
+  platform per run**. Jenkins' `Ship iOS` and `Ship macOS` run it behind
   `scripts/ci-publish.sh` when a person presses them, and **every build goes through them**; a
   local `--apply` is not a release route. It is FunMax's
   `submit_build.py` in shape, because that one has delivered unattended from the same agents while
@@ -120,7 +120,9 @@ should.
   and an upload was the finish line, with delivery a second button.
 - **There was a `.github/workflows/release.yml` claiming to do the Developer ID channel on a `v*` tag. It was deleted on 2026-08-12 because it had never worked — ten tag pushes since March, ten failures, each dying in about twelve seconds importing a certificate from `secrets.DEVELOPER_ID_CERT_P12`, which was never set. The repository has no secrets at all.** It was a duplicate of what `ship.sh` already does locally, so nothing was lost, and every release you have ever shipped went out from a laptop. What it cost was worse than nothing: a red cross on every release tag, teaching everyone that a failed run on a release is normal.
 
-### Shipping from TeamCity
+### Historical shipping from TeamCity
+
+TeamCity is paused. Use [Jenkins delivery](../deployment.md) for current builds.
 
 **`Ship iOS` and `Ship macOS` are TestFlight delivery, one configuration per platform.** Both come
 from one `ship(...)` function in `.teamcity/settings.kts`, so they cannot drift apart. One step each,
