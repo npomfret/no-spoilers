@@ -14,11 +14,12 @@ Match the revision in `no-spoilers/verify-commit` for an exact SHA, or
 [Jenkins leg](../Jenkinsfile) to its own job and build number. In the
 `snowmonkey-proxy-common` checkout with controller SSH access, replace JOB
 and N in `python3 scripts/jenkins-pilot.py --config jenkins-pilot/config.json logs --job no-spoilers/JOB --build N`.
-This saves the leg's console under `tmp/jenkins-pilot-evidence/`. Open its
-archived artifacts in Jenkins for the compile log and xcresult, Swift
+This saves the leg's console under `tmp/jenkins-pilot-evidence/`. Use `python3 scripts/jenkins.py artifacts --job JOB --build N` for the compile log and xcresult, Swift
 JUnit XML or Python `selftest-logs.zip`.
 
-## TeamCity failures
+## Historical TeamCity results
+
+TeamCity is paused. For current failures follow the [Jenkins procedure](ci.md).
 
 From the repository root, use the SSH-backed `python3 scripts/teamcity.py status`.
 Replace `ID` with the numeric build ID. Run `python3 scripts/teamcity.py chain --build ID`

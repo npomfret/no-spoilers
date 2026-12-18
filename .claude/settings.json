@@ -42,7 +42,7 @@
   },
   "enabledPlugins": {
     "task-files@npomfret": true,
-    "teamcity@npomfret": true,
+    "teamcity@npomfret": false,
     "webstorm@npomfret": true,
     "auditing@npomfret": true,
     "typesafe@typesafe-ai": false,
@@ -64,7 +64,8 @@
     "localization@npomfret": true,
     "apple-shipping@npomfret": true,
     "jenkins@npomfret": false,
-    "taste-skill@npomfret": false
+    "taste-skill@npomfret": false,
+    "ci@npomfret": true
   },
   "enabledMcpjsonServers": ["webstorm", "xcode"],
   "extraKnownMarketplaces": {
